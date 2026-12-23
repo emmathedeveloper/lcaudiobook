@@ -6,15 +6,16 @@
   "directories": {
     "output": "release/${version}"
   },
-  "files": [
-    "dist",
-    "dist-electron"
-  ],
+  "publish": {
+    "provider": "github",
+    "owner": "emmathedeveloper",
+    "repo": "lcaudiobook",
+    "releaseType": "draft"
+  },
+  "files": ["dist", "dist-electron"],
   "mac": {
     "icon": "build/icons/mac/icon.icns",
-    "target": [
-      "dmg"
-    ],
+    "target": ["dmg"],
     "artifactName": "${productName}-Mac-${version}-Installer.${ext}"
   },
   "win": {
@@ -22,9 +23,7 @@
     "target": [
       {
         "target": "nsis",
-        "arch": [
-          "x64"
-        ]
+        "arch": ["x64"]
       }
     ],
     "artifactName": "${productName}-Windows-${version}-Setup.${ext}"
@@ -37,9 +36,7 @@
   },
   "linux": {
     "icon": "build/icons/png",
-    "target": [
-      "AppImage"
-    ],
+    "target": ["AppImage"],
     "artifactName": "${productName}-Linux-${version}.${ext}"
   }
 }
