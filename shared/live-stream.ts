@@ -1,0 +1,230 @@
+import { z } from "zod";
+
+export const STREAM_API_ORIGIN = "http://127.0.0.1:5026";
+export const STREAM_WS_ORIGIN = "ws://127.0.0.1:5026";
+export const TTS_API_ORIGIN = "http://127.0.0.1:5024";
+
+export const DEFAULT_BUFFER_SECONDS = 300;
+export const MIN_BUFFER_SECONDS = 5;
+export const MAX_BUFFER_SECONDS = 3600;
+
+export const streamInputModeSchema = z.enum(["audio_video", "audio"]);
+export type StreamInputMode = z.infer<typeof streamInputModeSchema>;
+
+export const streamOutputModeSchema = z.enum(["audio_video", "audio"]);
+export type StreamOutputMode = z.infer<typeof streamOutputModeSchema>;
+
+export const ttsBackendSchema = z.enum(["mms_tts", "africa_tts", "piper_tts"]);
+export type TtsBackend = z.infer<typeof ttsBackendSchema>;
+
+export const streamStatusSchema = z
+  .object({
+    type: z.literal("stream_status").optional(),
+    active: z.boolean().default(false),
+    paused: z.boolean().default(false),
+    ending: z.boolean().default(false),
+    source_type: z.string().optional(),
+    session_id: z.string().nullable().optional(),
+    uploaded_file: z.string().nullable().optional(),
+    elapsed_sec: z.number().default(0),
+    buffer_seconds: z.number().default(0),
+    buffer_remaining_sec: z.number().default(0),
+    playback_ready: z.boolean().default(false),
+    input_eof: z.boolean().default(false),
+    hls_url: z.string().nullable().default(null),
+    hls_segments: z.number().default(0),
+    hls_finished: z.boolean().default(false),
+    input_clock_ms: z.number().default(0),
+    output_clock_ms: z.number().default(0),
+    total_duration_ms: z.number().default(0),
+    utterances_detected: z.number().default(0),
+    captions_count: z.number().default(0),
+    music_mode: z.boolean().optional(),
+    caption_mode: z.boolean().optional(),
+    input_mode: streamInputModeSchema.optional(),
+    output_mode: streamOutputModeSchema.optional(),
+    export_ready: z.boolean().default(false),
+    export_ext: z.string().optional(),
+  })
+  .passthrough();
+
+export type StreamStatus = z.infer<typeof streamStatusSchema>;
+
+export const streamCaptionSchema = z.object({
+  type: z.literal("caption").optional(),
+  index: z.number().default(0),
+  source_id: z.string().default(""),
+  start_ms: z.number(),
+  end_ms: z.number(),
+  start_srt: z.string().optional(),
+  end_srt: z.string().optional(),
+  source_text: z.string(),
+  translated_text: z.string(),
+  target_lang: z.string().optional(),
+  tts_backend: z.string().optional(),
+  remap_rate: z.number().nullable().optional(),
+});
+
+export type StreamCaption = z.infer<typeof streamCaptionSchema>;
+
+export const captionsResponseSchema = z.object({
+  captions: z.array(streamCaptionSchema),
+});
+
+export const streamConfigSchema = z
+  .object({
+    buffer_seconds: z.number().int().default(300),
+    input_mode: streamInputModeSchema.default("audio_video"),
+    output_mode: streamOutputModeSchema.default("audio_video"),
+    music_mode: z.boolean().default(false),
+    caption_mode: z.boolean().default(true),
+    max_remap_rate: z.number().default(1.42),
+  })
+  .passthrough();
+
+export type StreamConfig = z.infer<typeof streamConfigSchema>;
+export type StreamConfigPatch = Partial<
+  Pick<
+    StreamConfig,
+    | "buffer_seconds"
+    | "input_mode"
+    | "output_mode"
+    | "music_mode"
+    | "caption_mode"
+    | "max_remap_rate"
+  >
+>;
+
+export const statusResponseSchema = z.object({ status: z.string() }).passthrough();
+
+export const streamStartResponseSchema = z.object({
+  status: z.string(),
+  stream: streamStatusSchema,
+});
+
+export const musicModeResponseSchema = z.object({
+  status: z.string(),
+  music_mode: z.boolean(),
+});
+
+export const captionModeResponseSchema = z.object({
+  status: z.string(),
+  caption_mode: z.boolean(),
+});
+
+export const streamConfigResponseSchema = z.object({
+  status: z.string(),
+  config: streamConfigSchema.optional(),
+});
+
+export type StreamStartPayload = {
+  source_type: "live";
+  input_mode: StreamInputMode;
+  output_mode: StreamOutputMode;
+  buffer_seconds: number;
+};
+
+export const ttsLanguageSchema = z.object({
+  name: z.string(),
+  nllb: z.string(),
+  tts_folder: z.string(),
+  active: z.boolean().optional(),
+  installed: z.boolean().optional(),
+});
+
+export type TtsLanguage = z.infer<typeof ttsLanguageSchema>;
+
+export const ttsLanguagesResponseSchema = z.object({
+  languages: z.array(ttsLanguageSchema),
+  target_lang: z.string(),
+  tts_backend: ttsBackendSchema,
+  tts_lang_folder: z.string(),
+});
+
+export type TtsLanguagesResponse = z.infer<typeof ttsLanguagesResponseSchema>;
+
+export const ttsBackendSwitchResponseSchema = z
+  .object({
+    status: z.string(),
+    tts_backend: ttsBackendSchema,
+    target_lang: z.string(),
+    tts_lang_folder: z.string(),
+  })
+  .passthrough();
+
+export const ttsConfigResponseSchema = statusResponseSchema;
+
+export const ttsHealthSchema = z
+  .object({
+    status: z.string(),
+    tts_backend: ttsBackendSchema,
+    target_lang: z.string(),
+    tts_lang_folder: z.string(),
+    speaking_rate: z.number().default(1),
+  })
+  .passthrough();
+
+export type TtsHealth = z.infer<typeof ttsHealthSchema>;
+
+export const TTS_BACKEND_OPTIONS: ReadonlyArray<{
+  id: TtsBackend;
+  label: string;
+}> = [
+  { id: "mms_tts", label: "Meta MMS-TTS" },
+  { id: "africa_tts", label: "Africa TTS" },
+  { id: "piper_tts", label: "Piper TTS" },
+];
+
+export const SPEAKING_RATE_OPTIONS = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5] as const;
+
+export type StreamEnginePhase = "stopped" | "starting" | "ready" | "error";
+
+export type StreamEngineState = {
+  phase: StreamEnginePhase;
+  engineRoot: string;
+  ownedByApp: boolean;
+  readyToStream: boolean;
+  ffmpegAvailable: boolean | null;
+  sttOnline: boolean;
+  sttStreamMode: boolean;
+  ttsOnline: boolean;
+  ttsStreamMode: boolean;
+  error: string | null;
+  startedAt: string | null;
+};
+
+export type LiveStreamErrorCode =
+  | "ENGINE_NOT_FOUND"
+  | "ENGINE_START_FAILED"
+  | "ENGINE_STOP_FAILED"
+  | "EXPORT_NOT_READY"
+  | "EXPORT_FAILED"
+  | "WINDOW_OPEN_FAILED"
+  | "INVALID_REQUEST"
+  | "UNKNOWN";
+
+export type LiveStreamError = {
+  code: LiveStreamErrorCode;
+  message: string;
+};
+
+export type LiveStreamResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: LiveStreamError };
+
+export const STREAM_EXPORT_KINDS = ["media", "english-srt", "translated-srt"] as const;
+export type StreamExportKind = (typeof STREAM_EXPORT_KINDS)[number];
+
+export type SavedExport = {
+  savedPath: string;
+};
+
+export type LiveStreamBridge = {
+  getEngineState: () => Promise<LiveStreamResult<StreamEngineState>>;
+  startEngine: () => Promise<LiveStreamResult<StreamEngineState>>;
+  stopEngine: () => Promise<LiveStreamResult<StreamEngineState>>;
+  openOutputWindow: () => Promise<LiveStreamResult<null>>;
+  saveExport: (kind: StreamExportKind) => Promise<LiveStreamResult<SavedExport | null>>;
+  onEngineStateChanged: (listener: (state: StreamEngineState) => void) => () => void;
+};
+
