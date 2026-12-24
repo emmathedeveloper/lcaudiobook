@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { create } from "zustand";
 import {
   STREAM_WS_ORIGIN,
   streamCaptionSchema,
@@ -6,35 +6,72 @@ import {
   type StreamCaption,
   type StreamStatus,
 } from "@shared/live-stream";
-import { fetchCaptions, getStreamStatus } from "@src/lib/live-stream/api";
-import { findActiveCaption, mergeCaptions } from "@src/lib/live-stream/format";
-
-type UseStreamMonitorOptions = {
-  enabled: boolean;
-  loadHistory?: boolean;
-};
+import { fetchCaptions, getStreamStatus } from "@src/features/stream/lib/api";
+import { findActiveCaption, mergeCaptions } from "@src/features/stream/lib/format";
 
 function reconnectDelay(attempt: number): number {
   return Math.min(1_000 * 2 ** attempt, 5_000);
 }
 
-export function useStreamMonitor({
-  enabled,
-  loadHistory = true,
-}: UseStreamMonitorOptions) {
-  const [status, setStatus] = useState<StreamStatus | null>(null);
-  const [captions, setCaptions] = useState<StreamCaption[]>([]);
-  const [statusConnected, setStatusConnected] = useState(false);
-  const [captionsConnected, setCaptionsConnected] = useState(false);
-  const activeSessionRef = useRef<string | null>(null);
+type StreamMonitorStoreState = {
+  enabled: boolean;
+  status: StreamStatus | null;
+  captions: StreamCaption[];
+  statusConnected: boolean;
+  captionsConnected: boolean;
+  setEnabled: (enabled: boolean, options?: { loadHistory?: boolean }) => void;
+};
 
-  useEffect(() => {
-    if (!enabled) {
-      setStatusConnected(false);
-      setStatus(null);
+export const selectActiveCaption = (state: StreamMonitorStoreState): StreamCaption | null =>
+  findActiveCaption(state.captions, state.status?.output_clock_ms ?? 0);
+
+export const useStreamMonitorStore = create<StreamMonitorStoreState>()((set, get) => {
+  let stopStatus: (() => void) | null = null;
+  let stopCaptions: (() => void) | null = null;
+  let activeSessionId: string | null = null;
+  let historyToken = 0;
+  let loadHistory = true;
+
+  const resetHistory = (): void => {
+    historyToken += 1;
+    activeSessionId = null;
+  };
+
+  const reconcileActiveSession = (): void => {
+    const current = get();
+    if (!current.enabled) {
       return;
     }
+    const nextSessionId =
+      current.status?.active === true ? (current.status.session_id ?? null) : null;
+    if (nextSessionId === null || activeSessionId === nextSessionId) {
+      return;
+    }
+    activeSessionId = nextSessionId;
+    set({ captions: [] });
+    if (!loadHistory) {
+      return;
+    }
+    historyToken += 1;
+    const token = historyToken;
+    void fetchCaptions()
+      .then((history) => {
+        if (token !== historyToken || activeSessionId !== nextSessionId) {
+          return;
+        }
+        set((state) => ({ captions: mergeCaptions(state.captions, history) }));
+      })
+      .catch((historyError: unknown) => {
+        console.warn("[live-stream] Could not load caption history:", historyError);
+      });
+  };
 
+  const applyStatus = (status: StreamStatus | null): void => {
+    set({ status });
+    reconcileActiveSession();
+  };
+
+  const startStatusFeed = (): void => {
     let disposed = false;
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
@@ -46,10 +83,8 @@ export function useStreamMonitor({
       const messagesBeforeRequest = socketMessages;
       void getStreamStatus()
         .then((snapshot) => {
-          // The engine does not broadcast after /stream/stop, so poll as a
-          // safety net but never let an older HTTP reply overwrite WS data.
           if (!disposed && messagesBeforeRequest === socketMessages) {
-            setStatus(snapshot);
+            applyStatus(snapshot);
           }
         })
         .catch(() => {
@@ -68,7 +103,7 @@ export function useStreamMonitor({
           return;
         }
         attempt = 0;
-        setStatusConnected(true);
+        set({ statusConnected: true });
       };
 
       socket.onmessage = (event: MessageEvent) => {
@@ -86,7 +121,7 @@ export function useStreamMonitor({
           return;
         }
         socketMessages += 1;
-        setStatus(parsed.data);
+        applyStatus(parsed.data);
       };
 
       socket.onerror = () => {
@@ -97,7 +132,7 @@ export function useStreamMonitor({
         if (disposed) {
           return;
         }
-        setStatusConnected(false);
+        set({ statusConnected: false });
         const delay = reconnectDelay(attempt);
         attempt += 1;
         retryTimer = window.setTimeout(connect, delay);
@@ -108,7 +143,7 @@ export function useStreamMonitor({
     refreshSnapshot();
     pollTimer = window.setInterval(refreshSnapshot, 1_000);
 
-    return () => {
+    stopStatus = () => {
       disposed = true;
       if (retryTimer !== null) {
         window.clearTimeout(retryTimer);
@@ -124,16 +159,9 @@ export function useStreamMonitor({
         socket.close();
       }
     };
-  }, [enabled]);
+  };
 
-  useEffect(() => {
-    if (!enabled) {
-      setCaptionsConnected(false);
-      setCaptions([]);
-      activeSessionRef.current = null;
-      return;
-    }
-
+  const startCaptionsFeed = (): void => {
     let disposed = false;
     let socket: WebSocket | null = null;
     let retryTimer: number | null = null;
@@ -150,7 +178,7 @@ export function useStreamMonitor({
           return;
         }
         attempt = 0;
-        setCaptionsConnected(true);
+        set({ captionsConnected: true });
       };
 
       socket.onmessage = (event: MessageEvent) => {
@@ -167,7 +195,7 @@ export function useStreamMonitor({
         if (!parsed.success) {
           return;
         }
-        setCaptions((current) => mergeCaptions(current, [parsed.data]));
+        set((state) => ({ captions: mergeCaptions(state.captions, [parsed.data]) }));
       };
 
       socket.onerror = () => {
@@ -178,7 +206,7 @@ export function useStreamMonitor({
         if (disposed) {
           return;
         }
-        setCaptionsConnected(false);
+        set({ captionsConnected: false });
         const delay = reconnectDelay(attempt);
         attempt += 1;
         retryTimer = window.setTimeout(connect, delay);
@@ -187,7 +215,7 @@ export function useStreamMonitor({
 
     connect();
 
-    return () => {
+    stopCaptions = () => {
       disposed = true;
       if (retryTimer !== null) {
         window.clearTimeout(retryTimer);
@@ -200,57 +228,56 @@ export function useStreamMonitor({
         socket.close();
       }
     };
-  }, [enabled]);
+  };
 
-  const activeSessionId =
-    enabled && status?.active ? (status.session_id ?? null) : null;
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    if (activeSessionId === null) {
-      // Keep the last transcript visible after a session ends or resets.
-      return;
-    }
-    if (activeSessionRef.current === activeSessionId) {
-      return;
-    }
-    activeSessionRef.current = activeSessionId;
-    setCaptions([]);
-    if (!loadHistory) {
-      return;
-    }
-
-    let cancelled = false;
-    void fetchCaptions()
-      .then((history) => {
-        if (cancelled || activeSessionRef.current !== activeSessionId) {
-          return;
-        }
-        setCaptions((current) => mergeCaptions(current, history));
-      })
-      .catch((historyError: unknown) => {
-        console.warn("[live-stream] Could not load caption history:", historyError);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeSessionId, enabled, loadHistory]);
-
-  const activeCaption = useMemo(
-    () => findActiveCaption(captions, status?.output_clock_ms ?? 0),
-    [captions, status?.output_clock_ms],
-  );
+  const stopFeeds = (): void => {
+    stopStatus?.();
+    stopCaptions?.();
+    stopStatus = null;
+    stopCaptions = null;
+  };
 
   return {
-    status,
-    captions,
-    activeCaption,
-    statusConnected,
-    captionsConnected,
-  };
-}
+    enabled: false,
+    status: null,
+    captions: [],
+    statusConnected: false,
+    captionsConnected: false,
 
-export type StreamMonitorController = ReturnType<typeof useStreamMonitor>;
+    setEnabled: (enabled, options) => {
+      const nextLoadHistory = options?.loadHistory ?? loadHistory;
+      const current = get();
+      if (enabled) {
+        if (current.enabled && nextLoadHistory === loadHistory) {
+          return;
+        }
+        if (current.enabled) {
+          stopFeeds();
+          resetHistory();
+        }
+        loadHistory = nextLoadHistory;
+        set({
+          enabled: true,
+          status: null,
+          captions: [],
+          statusConnected: false,
+          captionsConnected: false,
+        });
+        startStatusFeed();
+        startCaptionsFeed();
+        reconcileActiveSession();
+        return;
+      }
+      loadHistory = nextLoadHistory;
+      stopFeeds();
+      resetHistory();
+      set({
+        enabled: false,
+        status: null,
+        captions: [],
+        statusConnected: false,
+        captionsConnected: false,
+      });
+    },
+  };
+});

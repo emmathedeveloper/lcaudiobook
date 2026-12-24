@@ -53,17 +53,20 @@ Path aliases exist in both `tsconfig.json` and `vite.config.ts`:
 
 ### Files and folders
 
-- Use lowercase, kebab-case file/folder names for multi-word names: `window-manager/`, `live-stream.tsx`. Existing simple names (`main.tsx`, `splash.tsx`, `updater.tsx`) stay as they are.
-- React components live in `src/components/` (application components) or `src/components/ui/` (shadcn primitives).
+- Use lowercase, kebab-case file/folder names for multi-word names: `window-manager/`, `live-stream-store.ts`. Existing simple names (`main.tsx`, `splash.tsx`, `updater.tsx`) stay as they are.
+- Renderer features live under `src/features/<feature>/`, keeping each feature's stores, components, and helpers together:
+  - `store.ts` defines the store directly for small features, or re-exports the feature's store hooks, selectors, and option types when split across multiple files under `stores/`.
+  - Store files under `stores/` use `<name>-store.ts` exporting `use<Name>Store`. Components subscribe with selectors and call actions directly; do not add controller hooks or pass screen-owned controller objects as props.
+  - `components/` holds feature-specific React components.
+  - `lib/` holds feature-specific API clients, formatters, and helpers.
+- Shared UI primitives live in `src/components/ui/` (shadcn primitives). Shared pure helpers live in `src/lib/`.
 - Top-level window views live in `src/screens/` and are mapped by the `view` search param in `src/routes/index.tsx`.
-- Hooks live in `src/hooks/` as `use-something.ts` exporting `useSomething` (the folder and alias do not exist yet; create them when first needed).
-- Pure helpers live in `src/lib/`.
 - Electron main-process features live in `electron/features/<feature>/`. `index.ts` is the public entry for the feature; implementation files and classes sit beside it.
 
 ### Symbols
 
 - React components, classes, and type aliases: `PascalCase` (`UpdaterScreen`, `WindowManager`, `AppWindowConfig`).
-- Functions, variables, and hooks: `camelCase`; hooks start with `use` (`useUpdaterState`).
+- Functions, variables, hooks, and store hooks: `camelCase`; hooks and store hooks start with `use` (`useUpdaterState`, `useLiveStreamStore`).
 - Event handlers: `handleX` (`handleDownload`, `handleGoToMainWindow`); callback props: `onX` (`onDownload`).
 - Booleans: `is`, `has`, `should`, or `can` prefix (`isPackaged`, `hasUpdate`).
 - Constants: `UPPER_SNAKE_CASE` for true constants (`SCORE_LIMITS`, `DEFAULT_PORT`); module-level mutable collections may use `camelCase`.
@@ -80,6 +83,8 @@ Path aliases exist in both `tsconfig.json` and `vite.config.ts`:
 
 - Use function components and hooks only.
 - Keep state local until it genuinely needs to be shared. Use a discriminated/literal union for explicit UI states (as in `UpdaterScreen`), and derive values instead of storing duplicates.
+- Shared reactive state belongs in a Zustand store under `src/stores/` (`<feature>-store.ts` exporting `use<Feature>Store`). Components read stores directly through selectors and invoke actions from the store instead of receiving controller objects.
+- Expose store lifecycle as actions (`connect`/`disconnect`, `init`/`dispose`, `setEnabled`, `sync`) and call them from minimal effects in the owning screen. Keep non-reactive resources (WebSockets, timers, `MediaStream`, `IngestSession`, `Hls`, IPC unsubscribe functions, counters) in module-scoped runtime state inside the store file and clean them up in the store's dispose action.
 - Model async states (`idle`, `loading`, `success`, `error`) explicitly; render every state, including empty/error cases.
 - Handle every IPC/event subscription with matching cleanup. Never copy the current `removeAllListeners` pattern: the preload bridge does not expose it, and `on` wraps callbacks so `off` with the original callback is unreliable. When adding or reworking subscriptions, expose a typed preload method that returns an unsubscribe function (or returns the wrapped listener) and call it from the effect cleanup.
 - Guard effects against setting state after unmount when work is async, and include all reactive dependencies.

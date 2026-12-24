@@ -2,6 +2,12 @@ import { Cpu, Loader2, Power, RefreshCw } from "lucide-react";
 import type { StreamEngineState } from "@shared/live-stream";
 import { Button } from "@src/components/ui/button";
 import { cn } from "@src/lib/utils";
+import {
+  selectIsDrainingOutput,
+  selectSessionPhase,
+  useLiveStreamStore,
+} from "@src/features/stream/stores/live-stream-store";
+import { useStreamEngineStore } from "@src/features/stream/stores/stream-engine-store";
 import { SectionCard, StatusPill, type StatusTone } from "./primitives";
 
 type HealthTone = "ok" | "warn" | "bad" | "muted";
@@ -55,21 +61,15 @@ function getEngineBadge(engine: StreamEngineState | null): {
   return { tone: "neutral", label: "Stopped", dot: true };
 }
 
-type EnginePanelProps = {
-  engine: StreamEngineState | null;
-  isRequesting: boolean;
-  isSessionBusy: boolean;
-  onStart: () => void;
-  onStop: () => void;
-};
-
-export function EnginePanel({
-  engine,
-  isRequesting,
-  isSessionBusy,
-  onStart,
-  onStop,
-}: EnginePanelProps) {
+export function EnginePanel() {
+  const engine = useStreamEngineStore((state) => state.engine);
+  const isRequesting = useStreamEngineStore((state) => state.isRequesting);
+  const startEngine = useStreamEngineStore((state) => state.startEngine);
+  const stopEngine = useStreamEngineStore((state) => state.stopEngine);
+  const livePhase = useLiveStreamStore(selectSessionPhase);
+  const isResetting = useLiveStreamStore((state) => state.isResetting);
+  const isDrainingOutput = useLiveStreamStore(selectIsDrainingOutput);
+  const isSessionBusy = livePhase !== "idle" || isResetting || isDrainingOutput;
   const badge = getEngineBadge(engine);
   const isReady = engine?.phase === "ready";
   const isStarting = !engine || engine.phase === "starting" || isRequesting;
@@ -152,7 +152,7 @@ export function EnginePanel({
         {!isReady ? (
           <Button
             type="button"
-            onClick={onStart}
+            onClick={() => void startEngine()}
             disabled={
               isRequesting || !(engine?.phase === "error" || engine?.phase === "stopped")
             }
@@ -171,7 +171,7 @@ export function EnginePanel({
           <Button
             type="button"
             variant="outline"
-            onClick={onStop}
+            onClick={() => void stopEngine()}
             disabled={isRequesting || isSessionBusy}
             title={
               isSessionBusy

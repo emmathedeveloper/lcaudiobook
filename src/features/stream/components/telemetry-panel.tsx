@@ -1,13 +1,18 @@
 import { Activity, Clock3, Layers, Loader2, MessageSquareText } from "lucide-react";
 import type { StreamStatus } from "@shared/live-stream";
-import type { SessionPhase } from "@src/hooks/use-live-stream";
 import {
   describeStreamPhase,
   formatDuration,
   formatMilliseconds,
   isInputStreamStillDraining,
-} from "@src/lib/live-stream/format";
+} from "@src/features/stream/lib/format";
 import { cn } from "@src/lib/utils";
+import {
+  selectLiveStatus,
+  selectSessionPhase,
+  useLiveStreamStore,
+} from "@src/features/stream/stores/live-stream-store";
+import { useStreamMonitorStore } from "@src/features/stream/stores/stream-monitor-store";
 import { SectionCard, StatusPill } from "./primitives";
 
 function clampProgress(value: number): number {
@@ -46,13 +51,10 @@ function StatTile({ label, value, hint }: StatTileProps) {
   );
 }
 
-type TelemetryPanelProps = {
-  status: StreamStatus | null;
-  phase: SessionPhase;
-  statusConnected: boolean;
-};
-
-export function TelemetryPanel({ status, phase, statusConnected }: TelemetryPanelProps) {
+export function TelemetryPanel() {
+  const status = useLiveStreamStore(selectLiveStatus);
+  const phase = useLiveStreamStore(selectSessionPhase);
+  const statusConnected = useStreamMonitorStore((state) => state.statusConnected);
   const isActive = status?.active === true;
   const isDraining = isInputStreamStillDraining(status);
   const isBuffering = isActive && status.playback_ready === false;

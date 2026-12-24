@@ -15,11 +15,11 @@ import {
   type StreamOutputMode,
   type StreamStatus,
 } from "@shared/live-stream";
-import type { MediaCaptureController } from "@src/hooks/use-media-capture";
+import { useMediaCaptureStore } from "@src/features/stream/stores/media-capture-store";
 import {
   formatDuration,
   formatMilliseconds,
-} from "@src/lib/live-stream/format";
+} from "@src/features/stream/lib/format";
 import { cn } from "@src/lib/utils";
 import {
   EqualizerBars,
@@ -27,7 +27,7 @@ import {
   StatusPill,
 } from "./primitives";
 
-const BUFFER_PRESETS = [30, 60, 300] as const;
+const BUFFER_PRESETS = [30, 60, 300, 900] as const;
 
 const SELECT_CLASS =
   "h-9 w-full rounded-lg border border-input bg-background px-2.5 text-xs text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60";
@@ -213,7 +213,6 @@ function LocalPreview({
 }
 
 type CapturePanelProps = {
-  capture: MediaCaptureController;
   inputMode: StreamInputMode;
   outputMode: StreamOutputMode;
   bufferSeconds: number;
@@ -225,7 +224,6 @@ type CapturePanelProps = {
 };
 
 export function CapturePanel({
-  capture,
   inputMode,
   outputMode,
   bufferSeconds,
@@ -236,6 +234,21 @@ export function CapturePanel({
   status,
 }: CapturePanelProps) {
   const [bufferDraft, setBufferDraft] = useState(String(bufferSeconds));
+  const cameras = useMediaCaptureStore((state) => state.cameras);
+  const microphones = useMediaCaptureStore((state) => state.microphones);
+  const selectedCameraId = useMediaCaptureStore((state) => state.selectedCameraId);
+  const selectedMicrophoneId = useMediaCaptureStore((state) => state.selectedMicrophoneId);
+  const audioProcessing = useMediaCaptureStore((state) => state.audioProcessing);
+  const stream = useMediaCaptureStore((state) => state.stream);
+  const isAcquiring = useMediaCaptureStore((state) => state.isAcquiring);
+  const isPreviewing = useMediaCaptureStore((state) => state.stream !== null);
+  const error = useMediaCaptureStore((state) => state.error);
+  const refreshDevices = useMediaCaptureStore((state) => state.refreshDevices);
+  const startPreview = useMediaCaptureStore((state) => state.startPreview);
+  const setSelectedCameraId = useMediaCaptureStore((state) => state.setSelectedCameraId);
+  const setSelectedMicrophoneId = useMediaCaptureStore((state) => state.setSelectedMicrophoneId);
+  const setAudioProcessing = useMediaCaptureStore((state) => state.setAudioProcessing);
+  const clearError = useMediaCaptureStore((state) => state.clearError);
 
   useEffect(() => {
     setBufferDraft(String(bufferSeconds));
@@ -243,13 +256,11 @@ export function CapturePanel({
 
   const effectiveOutputMode: StreamOutputMode =
     inputMode === "audio" ? "audio" : outputMode;
-  const cameras = capture.cameras;
-  const microphones = capture.microphones;
 
   const selectedCamera =
-    cameras.find((device) => device.deviceId === capture.selectedCameraId) ?? cameras[0] ?? null;
+    cameras.find((device) => device.deviceId === selectedCameraId) ?? cameras[0] ?? null;
   const selectedMicrophone =
-    microphones.find((device) => device.deviceId === capture.selectedMicrophoneId) ??
+    microphones.find((device) => device.deviceId === selectedMicrophoneId) ??
     microphones[0] ??
     null;
 
@@ -268,24 +279,24 @@ export function CapturePanel({
     parsedDraft <= MAX_BUFFER_SECONDS;
 
   const handleCameraChange = (deviceId: string) => {
-    capture.setSelectedCameraId(deviceId);
-    if (capture.isPreviewing && inputMode === "audio_video") {
-      void capture.startPreview(true);
+    setSelectedCameraId(deviceId);
+    if (isPreviewing && inputMode === "audio_video") {
+      void startPreview(true);
     }
   };
 
   const handleMicrophoneChange = (deviceId: string) => {
-    capture.setSelectedMicrophoneId(deviceId);
-    if (capture.isPreviewing) {
-      void capture.startPreview(inputMode === "audio_video");
+    setSelectedMicrophoneId(deviceId);
+    if (isPreviewing) {
+      void startPreview(inputMode === "audio_video");
     }
   };
 
   const handleAudioProcessingToggle = () => {
-    const nextValue = !capture.audioProcessing;
-    capture.setAudioProcessing(nextValue);
-    if (capture.isPreviewing) {
-      void capture.startPreview(inputMode === "audio_video");
+    const nextValue = !audioProcessing;
+    setAudioProcessing(nextValue);
+    if (isPreviewing) {
+      void startPreview(inputMode === "audio_video");
     }
   };
 
@@ -320,11 +331,11 @@ export function CapturePanel({
       icon={Video}
       action={
         <>
-          {capture.isAcquiring ? (
+          {isAcquiring ? (
             <StatusPill tone="info" dot pulse>
               Connecting
             </StatusPill>
-          ) : capture.isPreviewing ? (
+          ) : isPreviewing ? (
             <StatusPill tone="success" dot>
               Preview live
             </StatusPill>
@@ -335,7 +346,7 @@ export function CapturePanel({
           )}
           <button
             type="button"
-            onClick={() => void capture.refreshDevices()}
+            onClick={() => void refreshDevices()}
             aria-label="Refresh camera and microphone list"
             title="Refresh devices"
             className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
@@ -347,28 +358,28 @@ export function CapturePanel({
       bodyClassName="space-y-4"
     >
       <LocalPreview
-        stream={capture.stream}
+        stream={stream}
         includeVideo={inputMode === "audio_video"}
-        isAcquiring={capture.isAcquiring}
+        isAcquiring={isAcquiring}
         isLocked={locked}
         microphoneLabel={microphoneLabel}
         cameraLabel={cameraLabel}
         status={status}
-        onStartPreview={() => void capture.startPreview(inputMode === "audio_video")}
+        onStartPreview={() => void startPreview(inputMode === "audio_video")}
       />
 
-      {capture.error ? (
+      {error ? (
         <div
           role="alert"
           className="flex items-start justify-between gap-3 rounded-xl border border-destructive/25 bg-destructive/[0.06] px-3 py-2.5 text-destructive"
         >
           <div className="flex min-w-0 items-start gap-2">
             <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <p className="text-xs leading-relaxed text-destructive">{capture.error}</p>
+            <p className="text-xs leading-relaxed text-destructive">{error}</p>
           </div>
           <button
             type="button"
-            onClick={capture.clearError}
+            onClick={clearError}
             className="shrink-0 text-[11px] font-semibold text-destructive/80 underline-offset-2 hover:underline"
           >
             Dismiss
@@ -432,7 +443,7 @@ export function CapturePanel({
         <button
           type="button"
           role="switch"
-          aria-checked={capture.audioProcessing}
+          aria-checked={audioProcessing}
           disabled={locked}
           onClick={handleAudioProcessingToggle}
           className="inline-flex items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-55"
@@ -441,13 +452,13 @@ export function CapturePanel({
             aria-hidden="true"
             className={cn(
               "relative h-4.5 w-8 rounded-full border transition-colors",
-              capture.audioProcessing ? "border-primary bg-primary" : "border-input bg-muted",
+              audioProcessing ? "border-primary bg-primary" : "border-input bg-muted",
             )}
           >
             <span
               className={cn(
                 "absolute top-0.5 left-0.5 size-3 rounded-full bg-background shadow-sm transition-transform",
-                capture.audioProcessing && "translate-x-3.5",
+                audioProcessing && "translate-x-3.5",
               )}
             />
           </span>
@@ -536,11 +547,6 @@ export function CapturePanel({
                 );
               })}
             </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-              {effectiveOutputMode === "audio_video"
-                ? "HLS video plus remapped translated audio; exports as MP4."
-                : "Audio-only HLS with natural silences; exports as WAV."}
-            </p>
           </div>
         </div>
 

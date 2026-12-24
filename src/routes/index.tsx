@@ -1,4 +1,4 @@
-import MainScreen from "@screens/main";
+import MainScreen from "@src/screens/main";
 import OutputScreen from "@screens/output";
 import SplashScreen from "@screens/splash";
 import UpdaterScreen from "@screens/updater";

@@ -2,9 +2,11 @@ import { z } from "zod";
 
 export const STREAM_API_ORIGIN = "http://127.0.0.1:5026";
 export const STREAM_WS_ORIGIN = "ws://127.0.0.1:5026";
+export const STT_API_ORIGIN = "http://127.0.0.1:5023";
 export const TTS_API_ORIGIN = "http://127.0.0.1:5024";
 
 export const DEFAULT_BUFFER_SECONDS = 300;
+export const AFRICA_TTS_DEFAULT_BUFFER_SECONDS = 900;
 export const MIN_BUFFER_SECONDS = 5;
 export const MAX_BUFFER_SECONDS = 3600;
 
@@ -124,6 +126,45 @@ export type StreamStartPayload = {
   buffer_seconds: number;
 };
 
+export const sttModelSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    backend: z.string().optional(),
+    active: z.boolean().optional(),
+    installed: z.boolean().optional(),
+    streaming: z.boolean().optional(),
+    multilingual: z.boolean().optional(),
+  })
+  .passthrough();
+
+export type SttModel = z.infer<typeof sttModelSchema>;
+
+export const sttModelsResponseSchema = z
+  .object({
+    backend: z.string().default("sherpa_onnx"),
+    current: z.string().default(""),
+    decoding: z.string().optional(),
+    vad_engine: z.string().optional(),
+    sherpa_onnx_models: z.array(sttModelSchema).default([]),
+    models: z.array(sttModelSchema).optional(),
+  })
+  .passthrough();
+
+export type SttModelsResponse = z.infer<typeof sttModelsResponseSchema>;
+
+export const sttModelSwitchResponseSchema = z
+  .object({
+    status: z.string().optional(),
+    backend: z.string().optional(),
+    model: z.string().optional(),
+    current: z.string().optional(),
+    decoding: z.string().optional(),
+  })
+  .passthrough();
+
+export type SttModelSwitchResponse = z.infer<typeof sttModelSwitchResponseSchema>;
+
 export const ttsLanguageSchema = z.object({
   name: z.string(),
   nllb: z.string(),
@@ -170,9 +211,9 @@ export const TTS_BACKEND_OPTIONS: ReadonlyArray<{
   id: TtsBackend;
   label: string;
 }> = [
-  { id: "mms_tts", label: "Meta MMS-TTS" },
-  { id: "africa_tts", label: "Africa TTS" },
-  { id: "piper_tts", label: "Piper TTS" },
+  { id: "mms_tts", label: "Default TTS (Fast)" },
+  { id: "africa_tts", label: "Natural Language (Voice Cloning)" },
+  { id: "piper_tts", label: "Chinese (Mandarin) Language" },
 ];
 
 export const SPEAKING_RATE_OPTIONS = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5] as const;

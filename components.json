@@ -17,7 +17,7 @@
     "utils": "@src/lib/utils",
     "ui": "@src/components/ui",
     "lib": "@src/lib",
-    "hooks": "@src/hooks"
+    "hooks": "@src/stores"
   },
   "menuColor": "default",
   "menuAccent": "subtle",

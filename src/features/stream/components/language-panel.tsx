@@ -3,8 +3,9 @@ import {
   SPEAKING_RATE_OPTIONS,
   TTS_BACKEND_OPTIONS,
 } from "@shared/live-stream";
-import type { TtsSettingsController } from "@src/hooks/use-tts-settings";
-import { formatRate } from "@src/lib/live-stream/format";
+import { useStreamEngineStore } from "@src/features/stream/stores/stream-engine-store";
+import { useTtsSettingsStore } from "@src/features/stream/stores/tts-settings-store";
+import { formatRate } from "@src/features/stream/lib/format";
 import { cn } from "@src/lib/utils";
 import { SectionCard, StatusPill } from "./primitives";
 
@@ -27,20 +28,28 @@ function FieldSkeleton() {
   );
 }
 
-type LanguagePanelProps = {
-  tts: TtsSettingsController;
-  engineReady: boolean;
-};
+export function LanguagePanel() {
+  const engineReady = useStreamEngineStore((state) => state.engine?.phase === "ready");
+  const backend = useTtsSettingsStore((state) => state.backend);
+  const languages = useTtsSettingsStore((state) => state.languages);
+  const targetLang = useTtsSettingsStore((state) => state.targetLang);
+  const speakingRate = useTtsSettingsStore((state) => state.speakingRate);
+  const isLoading = useTtsSettingsStore((state) => state.isLoading);
+  const isUpdating = useTtsSettingsStore((state) => state.isUpdating);
+  const error = useTtsSettingsStore((state) => state.error);
+  const reload = useTtsSettingsStore((state) => state.reload);
+  const changeBackend = useTtsSettingsStore((state) => state.changeBackend);
+  const changeLanguage = useTtsSettingsStore((state) => state.changeLanguage);
+  const changeSpeakingRate = useTtsSettingsStore((state) => state.changeSpeakingRate);
 
-export function LanguagePanel({ tts, engineReady }: LanguagePanelProps) {
-  const isBusy = tts.isLoading || tts.isUpdating;
-  const controlsDisabled = !engineReady || isBusy || tts.backend === null;
-  const hasSettings = tts.backend !== null;
+  const isBusy = isLoading || isUpdating;
+  const controlsDisabled = !engineReady || isBusy || backend === null;
+  const hasSettings = backend !== null;
   const rateOptions = Array.from(
-    new Set<number>([...SPEAKING_RATE_OPTIONS, tts.speakingRate]),
+    new Set<number>([...SPEAKING_RATE_OPTIONS, speakingRate]),
   ).sort((left, right) => left - right);
-  const hasCurrentLanguage = tts.languages.some(
-    (language) => language.nllb === tts.targetLang,
+  const hasCurrentLanguage = languages.some(
+    (language) => language.nllb === targetLang,
   );
 
   return (
@@ -50,18 +59,18 @@ export function LanguagePanel({ tts, engineReady }: LanguagePanelProps) {
       icon={Languages}
       action={
         <>
-          {tts.isUpdating ? (
+          {isUpdating ? (
             <StatusPill tone="info" dot pulse>
               Applying
             </StatusPill>
-          ) : tts.isLoading ? (
+          ) : isLoading ? (
             <StatusPill tone="info" dot pulse>
               Loading
             </StatusPill>
           ) : null}
           <button
             type="button"
-            onClick={() => void tts.reload()}
+            onClick={() => void reload()}
             disabled={!engineReady || isBusy}
             aria-label="Reload translation and voice settings"
             title="Reload settings"
@@ -73,18 +82,18 @@ export function LanguagePanel({ tts, engineReady }: LanguagePanelProps) {
       }
       bodyClassName="space-y-3.5"
     >
-      {tts.error ? (
+      {error ? (
         <div
           role="alert"
           className="flex items-start justify-between gap-3 rounded-xl border border-destructive/25 bg-destructive/[0.06] px-3 py-2.5 text-destructive"
         >
           <div className="flex min-w-0 items-start gap-2">
             <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
-            <p className="text-[11px] leading-relaxed">{tts.error}</p>
+            <p className="text-[11px] leading-relaxed">{error}</p>
           </div>
           <button
             type="button"
-            onClick={() => void tts.reload()}
+            onClick={() => void reload()}
             disabled={!engineReady || isBusy}
             className="shrink-0 text-[11px] font-semibold underline-offset-2 hover:underline disabled:opacity-50"
           >
@@ -93,7 +102,7 @@ export function LanguagePanel({ tts, engineReady }: LanguagePanelProps) {
         </div>
       ) : null}
 
-      {!hasSettings && tts.isLoading ? (
+      {!hasSettings && isLoading ? (
         <div className="space-y-4">
           <FieldSkeleton />
           <FieldSkeleton />
@@ -101,7 +110,7 @@ export function LanguagePanel({ tts, engineReady }: LanguagePanelProps) {
         </div>
       ) : null}
 
-      {!hasSettings && !tts.isLoading ? (
+      {!hasSettings && !isLoading ? (
         <div className="flex min-h-[136px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 px-4 py-5 text-center">
           {engineReady ? (
             <>
@@ -113,7 +122,7 @@ export function LanguagePanel({ tts, engineReady }: LanguagePanelProps) {
               </p>
               <button
                 type="button"
-                onClick={() => void tts.reload()}
+                onClick={() => void reload()}
                 disabled={isBusy}
                 className="mt-1 inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
               >
@@ -142,14 +151,14 @@ export function LanguagePanel({ tts, engineReady }: LanguagePanelProps) {
               Voice engine
             </span>
             <select
-              value={tts.backend ?? ""}
+              value={backend ?? ""}
               disabled={controlsDisabled}
               onChange={(event) => {
                 const option = TTS_BACKEND_OPTIONS.find(
                   (candidate) => candidate.id === event.target.value,
                 );
                 if (option) {
-                  void tts.changeBackend(option.id);
+                  void changeBackend(option.id);
                 }
               }}
               className={SELECT_CLASS}
@@ -167,23 +176,23 @@ export function LanguagePanel({ tts, engineReady }: LanguagePanelProps) {
               <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                 Target language
               </span>
-              {tts.isUpdating ? (
+              {isUpdating ? (
                 <Loader2 size={12} className="animate-spin text-muted-foreground" aria-hidden="true" />
               ) : null}
             </span>
             <select
-              value={tts.targetLang}
-              disabled={controlsDisabled || tts.languages.length === 0}
-              onChange={(event) => void tts.changeLanguage(event.target.value)}
+              value={targetLang}
+              disabled={controlsDisabled || languages.length === 0}
+              onChange={(event) => void changeLanguage(event.target.value)}
               className={SELECT_CLASS}
             >
-              {!hasCurrentLanguage && tts.targetLang ? (
-                <option value={tts.targetLang}>{tts.targetLang} (current)</option>
+              {!hasCurrentLanguage && targetLang ? (
+                <option value={targetLang}>{targetLang} (current)</option>
               ) : null}
-              {tts.languages.length === 0 ? (
+              {languages.length === 0 ? (
                 <option value="">No installed voices for this engine</option>
               ) : null}
-              {tts.languages.map((language) => (
+              {languages.map((language) => (
                 <option key={language.nllb} value={language.nllb}>
                   {language.name}
                 </option>
@@ -199,12 +208,12 @@ export function LanguagePanel({ tts, engineReady }: LanguagePanelProps) {
               Speaking rate
             </span>
             <select
-              value={String(tts.speakingRate)}
-              disabled={controlsDisabled || !tts.targetLang}
+              value={String(speakingRate)}
+              disabled={controlsDisabled || !targetLang}
               onChange={(event) => {
                 const nextRate = Number(event.target.value);
                 if (Number.isFinite(nextRate)) {
-                  void tts.changeSpeakingRate(nextRate);
+                  void changeSpeakingRate(nextRate);
                 }
               }}
               className={SELECT_CLASS}

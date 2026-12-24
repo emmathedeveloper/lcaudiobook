@@ -1,9 +1,10 @@
 import { Captions, MessageSquareText } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { StreamCaption } from "@shared/live-stream";
-import type { SessionPhase } from "@src/hooks/use-live-stream";
-import { formatMilliseconds } from "@src/lib/live-stream/format";
+import { formatMilliseconds } from "@src/features/stream/lib/format";
 import { cn } from "@src/lib/utils";
+import { selectCaptionMode, selectSessionPhase, useLiveStreamStore } from "@src/features/stream/stores/live-stream-store";
+import { selectActiveCaption, useStreamMonitorStore } from "@src/features/stream/stores/stream-monitor-store";
 import { SectionCard, StatusPill } from "./primitives";
 
 function isSameCaption(left: StreamCaption, right: StreamCaption): boolean {
@@ -13,21 +14,12 @@ function isSameCaption(left: StreamCaption, right: StreamCaption): boolean {
   return left.index === right.index && left.start_ms === right.start_ms;
 }
 
-type CaptionsPanelProps = {
-  captions: StreamCaption[];
-  activeCaption: StreamCaption | null;
-  captionMode: boolean;
-  captionsConnected: boolean;
-  sessionPhase: SessionPhase;
-};
-
-export function CaptionsPanel({
-  captions,
-  activeCaption,
-  captionMode,
-  captionsConnected,
-  sessionPhase,
-}: CaptionsPanelProps) {
+export function CaptionsPanel() {
+  const captions = useStreamMonitorStore((state) => state.captions);
+  const activeCaption = useStreamMonitorStore(selectActiveCaption);
+  const captionsConnected = useStreamMonitorStore((state) => state.captionsConnected);
+  const captionMode = useLiveStreamStore(selectCaptionMode);
+  const sessionPhase = useLiveStreamStore(selectSessionPhase);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

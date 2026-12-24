@@ -23465,6 +23465,30 @@ object({
   status: string(),
   config: streamConfigSchema.optional()
 });
+const sttModelSchema = object({
+  id: string(),
+  name: string(),
+  backend: string().optional(),
+  active: boolean().optional(),
+  installed: boolean().optional(),
+  streaming: boolean().optional(),
+  multilingual: boolean().optional()
+}).passthrough();
+object({
+  backend: string().default("sherpa_onnx"),
+  current: string().default(""),
+  decoding: string().optional(),
+  vad_engine: string().optional(),
+  sherpa_onnx_models: array(sttModelSchema).default([]),
+  models: array(sttModelSchema).optional()
+}).passthrough();
+object({
+  status: string().optional(),
+  backend: string().optional(),
+  model: string().optional(),
+  current: string().optional(),
+  decoding: string().optional()
+}).passthrough();
 const ttsLanguageSchema = object({
   name: string(),
   nllb: string(),

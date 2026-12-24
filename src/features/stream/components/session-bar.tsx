@@ -10,14 +10,23 @@ import {
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import type { StreamEngineState } from "@shared/live-stream";
+import type { StreamStatus } from "@shared/live-stream";
 import { Button } from "@src/components/ui/button";
-import type {
-  LiveStreamController,
-  StartStreamOptions,
-} from "@src/hooks/use-live-stream";
-import { formatDuration } from "@src/lib/live-stream/format";
+import { formatDuration } from "@src/features/stream/lib/format";
 import { cn } from "@src/lib/utils";
+import {
+  selectCanExport,
+  selectCaptionMode,
+  selectIsDrainingOutput,
+  selectIsPaused,
+  selectLiveStatus,
+  selectMusicMode,
+  selectSessionPhase,
+  useLiveStreamStore,
+  type SessionPhase,
+  type StartStreamOptions,
+} from "@src/features/stream/stores/live-stream-store";
+import { useStreamEngineStore } from "@src/features/stream/stores/stream-engine-store";
 import { SectionCard, StatusPill, ToggleSwitch, type StatusTone } from "./primitives";
 
 type SessionBadge = {
@@ -27,24 +36,36 @@ type SessionBadge = {
   pulse?: boolean;
 };
 
-function getSessionBadge(live: LiveStreamController): SessionBadge {
-  if (live.phase === "starting") {
+type SessionBadgeInput = {
+  phase: SessionPhase;
+  isPaused: boolean;
+  status: StreamStatus | null;
+  isDrainingOutput: boolean;
+};
+
+function getSessionBadge({
+  phase,
+  isPaused,
+  status,
+  isDrainingOutput,
+}: SessionBadgeInput): SessionBadge {
+  if (phase === "starting") {
     return { tone: "info", label: "Starting", dot: true, pulse: true };
   }
-  if (live.phase === "live") {
-    if (live.isPaused) {
+  if (phase === "live") {
+    if (isPaused) {
       return { tone: "warning", label: "Paused", dot: true };
     }
-    if (live.status?.playback_ready) {
+    if (status?.playback_ready) {
       return { tone: "success", label: "Output live", dot: true, pulse: true };
     }
     return { tone: "info", label: "Buffering", dot: true, pulse: true };
   }
-  if (live.phase === "ending") {
+  if (phase === "ending") {
     return { tone: "warning", label: "Finishing buffer", dot: true, pulse: true };
   }
-  if (live.phase === "ended") {
-    if (live.isDrainingOutput) {
+  if (phase === "ended") {
+    if (isDrainingOutput) {
       return { tone: "info", label: "Output draining", dot: true, pulse: true };
     }
     return { tone: "success", label: "Session complete", dot: true };
@@ -95,31 +116,50 @@ function SessionNotice({
 }
 
 type SessionBarProps = {
-  live: LiveStreamController;
-  engine: StreamEngineState | null;
   startOptions: StartStreamOptions;
 };
 
-export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
-  const badge = getSessionBadge(live);
-  const { actions } = live;
+export function SessionBar({ startOptions }: SessionBarProps) {
+  const engine = useStreamEngineStore((state) => state.engine);
+  const phase = useLiveStreamStore(selectSessionPhase);
+  const status = useLiveStreamStore(selectLiveStatus);
+  const isPaused = useLiveStreamStore(selectIsPaused);
+  const musicMode = useLiveStreamStore(selectMusicMode);
+  const captionMode = useLiveStreamStore(selectCaptionMode);
+  const controlsPending = useLiveStreamStore((state) => state.controlsPending);
+  const pausePending = useLiveStreamStore((state) => state.pausePending);
+  const skipPending = useLiveStreamStore((state) => state.skipPending);
+  const isResetting = useLiveStreamStore((state) => state.isResetting);
+  const canExport = useLiveStreamStore(selectCanExport);
+  const isDraining = useLiveStreamStore(selectIsDrainingOutput);
+  const start = useLiveStreamStore((state) => state.start);
+  const endGracefully = useLiveStreamStore((state) => state.endGracefully);
+  const resetSession = useLiveStreamStore((state) => state.resetSession);
+  const togglePause = useLiveStreamStore((state) => state.togglePause);
+  const toggleMusicMode = useLiveStreamStore((state) => state.toggleMusicMode);
+  const toggleCaptionMode = useLiveStreamStore((state) => state.toggleCaptionMode);
+  const skipBufferNow = useLiveStreamStore((state) => state.skipBufferNow);
+
+  const badge = getSessionBadge({
+    phase,
+    isPaused,
+    status,
+    isDrainingOutput: isDraining,
+  });
 
   const isEngineStarting = engine?.phase === "starting" || engine === null;
   const canStart =
-    engine?.phase === "ready" && engine.readyToStream && live.phase === "idle" && !live.isResetting;
-  const isSessionOpen =
-    live.phase === "live" || live.phase === "ending" || live.phase === "ended";
+    engine?.phase === "ready" && engine.readyToStream && phase === "idle" && !isResetting;
+  const isSessionOpen = phase === "live" || phase === "ending" || phase === "ended";
   const modesDisabled =
-    live.controlsPending !== null ||
-    live.isResetting ||
-    live.phase === "starting" ||
-    live.phase === "ending" ||
-    live.phase === "ended";
-  const isDraining = live.isDrainingOutput;
-  const status = live.status;
+    controlsPending !== null ||
+    isResetting ||
+    phase === "starting" ||
+    phase === "ending" ||
+    phase === "ended";
 
   const startButtonLabel = (() => {
-    if (live.phase === "starting") {
+    if (phase === "starting") {
       return "Starting live dubbing…";
     }
     if (engine?.phase === "error") {
@@ -135,18 +175,18 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
   })();
 
   const handleStart = () => {
-    void actions.start(startOptions);
+    void start(startOptions);
   };
 
   const handleStopNow = () => {
     const shouldStop =
-      live.phase === "live" || live.phase === "starting"
+      phase === "live" || phase === "starting"
         ? window.confirm(
             "Stop this session now? Any buffered translated content will be discarded and the exports will not be available.",
           )
         : true;
     if (shouldStop) {
-      void actions.resetSession();
+      void resetSession();
     }
   };
 
@@ -159,7 +199,7 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
     ) {
       return;
     }
-    void actions.resetSession();
+    void resetSession();
   };
 
   return (
@@ -176,16 +216,16 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
     >
       <div className="grid gap-2.5 sm:grid-cols-2">
         <ToggleSwitch
-          checked={live.musicMode}
-          onChange={(nextValue) => void actions.toggleMusicMode(nextValue)}
+          checked={musicMode}
+          onChange={(nextValue) => void toggleMusicMode(nextValue)}
           label="Music mode"
           description="Pass original audio through untouched; skip speech translation."
           icon={Music2}
           disabled={modesDisabled}
         />
         <ToggleSwitch
-          checked={live.captionMode}
-          onChange={(nextValue) => void actions.toggleCaptionMode(nextValue)}
+          checked={captionMode}
+          onChange={(nextValue) => void toggleCaptionMode(nextValue)}
           label="Caption mode"
           description="Stream synced original and translated captions to the output."
           icon={Captions}
@@ -193,7 +233,7 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
         />
       </div>
 
-      {live.phase === "starting" ? (
+      {phase === "starting" ? (
         <SessionNotice
           tone="info"
           icon={<Loader2 size={15} className="animate-spin" aria-hidden="true" />}
@@ -203,7 +243,7 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
         </SessionNotice>
       ) : null}
 
-      {live.phase === "live" && live.isPaused ? (
+      {phase === "live" && isPaused ? (
         <SessionNotice
           tone="warning"
           title="Stream paused"
@@ -213,21 +253,21 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
         </SessionNotice>
       ) : null}
 
-      {live.phase === "live" && !live.isPaused && live.status && !live.status.playback_ready ? (
+      {phase === "live" && !isPaused && status && !status.playback_ready ? (
         <SessionNotice
           tone="info"
-          title={`Buffering · ${formatDuration(live.status.buffer_remaining_sec)} until playback starts`}
+          title={`Buffering · ${formatDuration(status.buffer_remaining_sec)} until playback starts`}
           icon={<Loader2 size={15} className="animate-spin" aria-hidden="true" />}
           action={
             <Button
               type="button"
               size="sm"
               variant="outline"
-              disabled={live.skipPending}
-              onClick={() => void actions.skipBufferNow()}
+              disabled={skipPending}
+              onClick={() => void skipBufferNow()}
               className="h-7 gap-1.5 bg-background/70"
             >
-              {live.skipPending ? (
+              {skipPending ? (
                 <Loader2 size={14} className="animate-spin" aria-hidden="true" />
               ) : (
                 <SkipForward size={14} aria-hidden="true" />
@@ -241,7 +281,7 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
         </SessionNotice>
       ) : null}
 
-      {live.phase === "live" && !live.status ? (
+      {phase === "live" && !status ? (
         <SessionNotice
           tone="neutral"
           icon={<Loader2 size={15} className="animate-spin" aria-hidden="true" />}
@@ -251,7 +291,7 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
         </SessionNotice>
       ) : null}
 
-      {live.phase === "ending" ? (
+      {phase === "ending" ? (
         <SessionNotice
           tone="warning"
           icon={<Loader2 size={15} className="animate-spin" aria-hidden="true" />}
@@ -261,7 +301,7 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
               type="button"
               size="sm"
               variant="destructive"
-              disabled={live.isResetting}
+              disabled={isResetting}
               onClick={handleStopNow}
               className="h-7 gap-1.5"
             >
@@ -275,7 +315,7 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
         </SessionNotice>
       ) : null}
 
-      {live.phase === "ended" ? (
+      {phase === "ended" ? (
         <SessionNotice
           tone={isDraining ? "info" : "success"}
           icon={
@@ -289,60 +329,60 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
         >
           {isDraining
             ? "The output window is finishing the remaining buffered content. Exports unlock as soon as the engine finishes finalizing."
-            : live.canExport
+            : canExport
               ? "The dubbed recording and caption files are ready in the export panel."
-              : live.status && !live.status.active
+              : status && !status.active
                 ? "The engine has reset the session. Save any available files or start a new session."
                 : "Finalizing the recording and caption files for export."}
         </SessionNotice>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        {live.phase === "idle" ? (
+        {phase === "idle" ? (
           <Button
             type="button"
             disabled={!canStart}
             onClick={handleStart}
             className="h-9 gap-2 px-3.5 text-xs font-semibold"
           >
-            {isEngineStarting || live.isResetting ? (
+            {isEngineStarting || isResetting ? (
               <Loader2 size={15} className="animate-spin" aria-hidden="true" />
             ) : (
               <Play size={15} aria-hidden="true" />
             )}
-            {live.isResetting ? "Resetting session…" : startButtonLabel}
+            {isResetting ? "Resetting session…" : startButtonLabel}
           </Button>
         ) : null}
 
-        {live.phase === "starting" ? (
+        {phase === "starting" ? (
           <Button type="button" disabled className="h-9 gap-2 px-3.5 text-xs font-semibold">
             <Loader2 size={15} className="animate-spin" aria-hidden="true" />
             Starting live dubbing…
           </Button>
         ) : null}
 
-        {live.phase === "live" ? (
+        {phase === "live" ? (
           <>
             <Button
               type="button"
-              variant={live.isPaused ? "default" : "outline"}
-              disabled={live.pausePending || live.isResetting}
-              onClick={() => void actions.togglePause(!live.isPaused)}
+              variant={isPaused ? "default" : "outline"}
+              disabled={pausePending || isResetting}
+              onClick={() => void togglePause(!isPaused)}
               className="h-9 gap-2 px-3.5 text-xs font-semibold"
             >
-              {live.pausePending ? (
+              {pausePending ? (
                 <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-              ) : live.isPaused ? (
+              ) : isPaused ? (
                 <Play size={15} aria-hidden="true" />
               ) : (
                 <Pause size={15} aria-hidden="true" />
               )}
-              {live.isPaused ? "Resume stream" : "Pause stream"}
+              {isPaused ? "Resume stream" : "Pause stream"}
             </Button>
             <Button
               type="button"
-              disabled={live.pausePending || live.isResetting}
-              onClick={() => void actions.endGracefully()}
+              disabled={pausePending || isResetting}
+              onClick={() => void endGracefully()}
               className="h-9 gap-2 px-3.5 text-xs font-semibold"
             >
               <Square size={14} fill="currentColor" aria-hidden="true" />
@@ -351,11 +391,11 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
             <Button
               type="button"
               variant="destructive"
-              disabled={live.isResetting}
+              disabled={isResetting}
               onClick={handleStopNow}
               className="h-9 gap-2 px-3.5 text-xs font-semibold"
             >
-              {live.isResetting ? (
+              {isResetting ? (
                 <Loader2 size={15} className="animate-spin" aria-hidden="true" />
               ) : (
                 <X size={15} aria-hidden="true" />
@@ -365,39 +405,39 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
           </>
         ) : null}
 
-        {live.phase === "ending" ? (
+        {phase === "ending" ? (
           <Button type="button" disabled className="h-9 gap-2 px-3.5 text-xs font-semibold">
             <Loader2 size={15} className="animate-spin" aria-hidden="true" />
             Finishing buffered output…
           </Button>
         ) : null}
 
-        {live.phase === "ended" ? (
+        {phase === "ended" ? (
           <Button
             type="button"
-            disabled={live.isResetting}
+            disabled={isResetting}
             onClick={handleNewSession}
             className="h-9 gap-2 px-3.5 text-xs font-semibold"
           >
-            {live.isResetting ? (
+            {isResetting ? (
               <Loader2 size={15} className="animate-spin" aria-hidden="true" />
             ) : (
               <RotateCcw size={15} aria-hidden="true" />
             )}
-            {live.isResetting ? "Resetting session…" : "New session"}
+            {isResetting ? "Resetting session…" : "New session"}
           </Button>
         ) : null}
 
-        {status?.active === true && live.phase === "ending" && !status.playback_ready ? (
+        {status?.active === true && phase === "ending" && !status.playback_ready ? (
           <Button
             type="button"
             variant="outline"
             size="sm"
-            disabled={live.skipPending}
-            onClick={() => void actions.skipBufferNow()}
+            disabled={skipPending}
+            onClick={() => void skipBufferNow()}
             className="h-9 gap-2 px-3 text-xs font-semibold"
           >
-            {live.skipPending ? (
+            {skipPending ? (
               <Loader2 size={14} className="animate-spin" aria-hidden="true" />
             ) : (
               <SkipForward size={14} aria-hidden="true" />
@@ -406,7 +446,7 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
           </Button>
         ) : null}
 
-        {live.phase === "idle" && !canStart ? (
+        {phase === "idle" && !canStart ? (
           <p className="text-[11px] leading-relaxed text-muted-foreground">
             {engine?.phase === "error"
               ? "Retry the streaming engines above before starting a session."
@@ -417,7 +457,7 @@ export function SessionBar({ live, engine, startOptions }: SessionBarProps) {
         ) : null}
       </div>
 
-      {isSessionOpen && live.phase !== "ended" ? (
+      {isSessionOpen && phase !== "ended" ? (
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           <span className="font-medium text-foreground">End stream</span> finishes the last
           sentences and lets the buffered output play out.{" "}

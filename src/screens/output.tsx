@@ -17,15 +17,15 @@ import type {
   StreamOutputMode,
   StreamStatus,
 } from "@shared/live-stream";
-import { EqualizerBars } from "@src/components/live-stream/primitives";
-import { useHlsPlayback } from "@src/hooks/use-hls-playback";
-import { useStreamMonitor } from "@src/hooks/use-stream-monitor";
+import { EqualizerBars } from "@src/features/stream/components/primitives";
 import {
   formatDuration,
   formatMilliseconds,
   isInputStreamStillDraining,
-} from "@src/lib/live-stream/format";
+} from "@src/features/stream/lib/format";
 import { cn } from "@src/lib/utils";
+import { useHlsPlaybackStore } from "@src/features/stream/stores/hls-playback-store";
+import { selectActiveCaption, useStreamMonitorStore } from "@src/features/stream/stores/stream-monitor-store";
 
 type StageState =
   | "standby"
@@ -316,8 +316,13 @@ function CompleteOverlay({ outputMode, totalDurationMs }: CompleteOverlayProps) 
 }
 
 export default function OutputScreen() {
-  const monitor = useStreamMonitor({ enabled: true, loadHistory: true });
-  const status = monitor.status;
+  const status = useStreamMonitorStore((state) => state.status);
+  const statusConnected = useStreamMonitorStore((state) => state.statusConnected);
+  const activeCaption = useStreamMonitorStore(selectActiveCaption);
+  const playbackError = useHlsPlaybackStore((state) => state.playbackError);
+  const autoplayBlocked = useHlsPlaybackStore((state) => state.autoplayBlocked);
+  const retryPlayback = useHlsPlaybackStore((state) => state.retry);
+  const resumePlayback = useHlsPlaybackStore((state) => state.resumePlayback);
   const mediaRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -331,6 +336,19 @@ export default function OutputScreen() {
   const lastActiveStatusRef = useRef<StreamStatus | null>(null);
   const wasActiveRef = useRef(false);
 
+  useEffect(() => {
+    useStreamMonitorStore.getState().setEnabled(true, { loadHistory: true });
+    return () => {
+      useStreamMonitorStore.getState().setEnabled(false);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      useHlsPlaybackStore.getState().dispose();
+    };
+  }, []);
+
   const activeSessionId =
     status?.active === true && status.session_id ? status.session_id : null;
   const hasActiveSession = activeSessionId !== null;
@@ -339,12 +357,14 @@ export default function OutputScreen() {
     lastActiveStatusRef.current = status;
   }
 
-  const playback = useHlsPlayback({
-    mediaRef,
-    sessionId: playbackSessionId,
-    status,
-    enabled: true,
-  });
+  useEffect(() => {
+    useHlsPlaybackStore.getState().sync({
+      media: mediaRef.current,
+      sessionId: playbackSessionId,
+      status,
+      enabled: true,
+    });
+  }, [playbackSessionId, status]);
 
   const playbackReady = status?.playback_ready === true;
   const hlsUrl = status?.hls_url ?? null;
@@ -401,7 +421,7 @@ export default function OutputScreen() {
     }
 
     // When the engine resets to inactive it stops broadcasting, so the poll
-    // fallback in useStreamMonitor delivers this snapshot. Decide from the last
+    // fallback in the stream monitor store delivers this snapshot. Decide from the last
     // active status whether playback completed or the session was aborted.
     if (!wasActiveRef.current) {
       return;
@@ -454,13 +474,13 @@ export default function OutputScreen() {
 
   let stageState: StageState;
   if (hasActiveSession) {
-    if (playback.playbackError) {
+    if (playbackError) {
       stageState = "error";
     } else if (!playbackReady || !hlsUrl) {
       stageState = "buffering";
     } else if (isPaused) {
       stageState = "paused";
-    } else if (playback.autoplayBlocked) {
+    } else if (autoplayBlocked) {
       stageState = "autoplay";
     } else if (showComplete) {
       stageState = "complete";
@@ -473,7 +493,6 @@ export default function OutputScreen() {
 
   const isPlaying = stageState === "playing";
   const badge = getStageBadge(stageState, isDraining);
-  const activeCaption = monitor.activeCaption;
   const captionModeOn = status?.caption_mode === true;
   const showCaptionLayer =
     hasActiveSession &&
@@ -499,7 +518,7 @@ export default function OutputScreen() {
   const showPersistentDrainNotice =
     hasActiveSession && isDraining && playbackReady;
   const showReconnectNotice =
-    hasActiveSession && !monitor.statusConnected && stageState !== "complete";
+    hasActiveSession && !statusConnected && stageState !== "complete";
 
   const clearHideTimer = useCallback((): void => {
     if (hideTimerRef.current !== null) {
@@ -679,7 +698,7 @@ export default function OutputScreen() {
               type="button"
               onClick={(event) => {
                 event.stopPropagation();
-                playback.resumePlayback();
+                resumePlayback();
               }}
               className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-stage-foreground px-5 text-sm font-semibold text-stage transition-transform hover:scale-[1.02] focus-visible:ring-2 focus-visible:ring-stage-foreground/50 focus-visible:ring-offset-2 focus-visible:ring-offset-stage focus-visible:outline-none active:scale-[0.98]"
             >
@@ -700,14 +719,14 @@ export default function OutputScreen() {
               Output playback interrupted
             </p>
             <p className="mt-2 text-sm leading-relaxed text-stage-foreground/55">
-              {playback.playbackError ??
+              {playbackError ??
                 "The translated HLS stream could not be played. Check the engine and try again."}
             </p>
             <button
               type="button"
               onClick={(event) => {
                 event.stopPropagation();
-                playback.retry();
+                retryPlayback();
               }}
               className="mt-5 inline-flex h-10 items-center gap-2 rounded-full bg-stage-foreground px-5 text-sm font-semibold text-stage transition-transform hover:scale-[1.02] focus-visible:ring-2 focus-visible:ring-stage-foreground/50 focus-visible:ring-offset-2 focus-visible:ring-offset-stage focus-visible:outline-none active:scale-[0.98]"
             >

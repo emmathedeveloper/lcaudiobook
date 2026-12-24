@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   STREAM_API_ORIGIN,
+  STT_API_ORIGIN,
   TTS_API_ORIGIN,
   captionModeResponseSchema,
   captionsResponseSchema,
@@ -11,6 +12,8 @@ import {
   streamConfigSchema,
   streamStartResponseSchema,
   streamStatusSchema,
+  sttModelSwitchResponseSchema,
+  sttModelsResponseSchema,
   ttsBackendSwitchResponseSchema,
   ttsConfigResponseSchema,
   ttsHealthSchema,
@@ -20,6 +23,8 @@ import {
   type StreamConfigPatch,
   type StreamStartPayload,
   type StreamStatus,
+  type SttModelSwitchResponse,
+  type SttModelsResponse,
   type TtsBackend,
   type TtsHealth,
   type TtsLanguagesResponse,
@@ -188,6 +193,26 @@ export async function setCaptionMode(enabled: boolean): Promise<boolean> {
 export async function fetchCaptions(): Promise<StreamCaption[]> {
   const response = await requestJson(`${STREAM_API_ORIGIN}/captions`, captionsResponseSchema);
   return response.captions.map((caption) => streamCaptionSchema.parse(caption));
+}
+
+export function getSttModels(): Promise<SttModelsResponse> {
+  return requestJson(`${STT_API_ORIGIN}/models`, sttModelsResponseSchema);
+}
+
+export type SttModelSwitchPayload = {
+  backend: string;
+  model: string;
+  decoding?: string;
+};
+
+export function setSttModel(
+  payload: SttModelSwitchPayload,
+): Promise<SttModelSwitchResponse> {
+  return requestJson(`${STT_API_ORIGIN}/model`, sttModelSwitchResponseSchema, {
+    method: "POST",
+    body: payload,
+    timeoutMs: 60_000,
+  });
 }
 
 export function getTtsLanguages(): Promise<TtsLanguagesResponse> {

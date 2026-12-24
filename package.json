@@ -1,7 +1,7 @@
 {
   "name": "lcaudiobook",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "author": "Evberin Emmanuel <emmathedeveloper@gmail.com>",
   "description": "Audio Power House for LumenCore",
@@ -32,10 +32,12 @@
     "lucide-react": "^1.96.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "react-resizable-panels": "^4.28.0",
     "shadcn": "^4.24.1",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@types/react": "^18.2.64",

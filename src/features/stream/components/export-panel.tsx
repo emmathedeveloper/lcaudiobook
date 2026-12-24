@@ -7,14 +7,15 @@ import {
   Loader2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type {
-  StreamExportKind,
-  StreamOutputMode,
-  StreamStatus,
-} from "@shared/live-stream";
+import type { StreamExportKind, StreamOutputMode } from "@shared/live-stream";
 import { Button } from "@src/components/ui/button";
-import type { SessionPhase } from "@src/hooks/use-live-stream";
 import { cn } from "@src/lib/utils";
+import {
+  selectCanExport,
+  selectLiveStatus,
+  selectSessionPhase,
+  useLiveStreamStore,
+} from "@src/features/stream/stores/live-stream-store";
 import { SectionCard, StatusPill, type StatusTone } from "./primitives";
 
 type SavedExportState = {
@@ -28,18 +29,13 @@ function filenameFromPath(filePath: string): string {
 }
 
 type ExportPanelProps = {
-  phase: SessionPhase;
-  canExport: boolean;
-  status: StreamStatus | null;
   fallbackOutputMode: StreamOutputMode;
 };
 
-export function ExportPanel({
-  phase,
-  canExport,
-  status,
-  fallbackOutputMode,
-}: ExportPanelProps) {
+export function ExportPanel({ fallbackOutputMode }: ExportPanelProps) {
+  const phase = useLiveStreamStore(selectSessionPhase);
+  const canExport = useLiveStreamStore(selectCanExport);
+  const status = useLiveStreamStore(selectLiveStatus);
   const [pendingKind, setPendingKind] = useState<StreamExportKind | null>(null);
   const [lastSaved, setLastSaved] = useState<SavedExportState | null>(null);
   const [error, setError] = useState<string | null>(null);

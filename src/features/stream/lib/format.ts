@@ -1,7 +1,8 @@
-import type {
-  StreamCaption,
-  StreamStatus,
-  TtsBackend,
+import {
+  TTS_BACKEND_OPTIONS,
+  type StreamCaption,
+  type StreamStatus,
+  type TtsBackend,
 } from "@shared/live-stream";
 
 const CAPTION_START_GRACE_MS = 500;
@@ -35,16 +36,8 @@ export function formatRate(rate: number): string {
 }
 
 export function getBackendLabel(backend: TtsBackend | string): string {
-  if (backend === "mms_tts") {
-    return "Meta MMS-TTS";
-  }
-  if (backend === "africa_tts") {
-    return "Africa TTS";
-  }
-  if (backend === "piper_tts") {
-    return "Piper TTS";
-  }
-  return backend;
+  const match = TTS_BACKEND_OPTIONS.find((option) => option.id === backend);
+  return match ? match.label : backend;
 }
 
 function captionKey(caption: StreamCaption): string {
