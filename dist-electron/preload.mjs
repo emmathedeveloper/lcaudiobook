@@ -6,14 +6,18 @@ const LIVE_STREAM_CHANNELS = {
   engineStop: "stream:engine-stop",
   engineStateChanged: "stream:engine-state-changed",
   openOutput: "stream:open-output",
-  saveExport: "stream:save-export"
+  saveExport: "stream:save-export",
+  getAssemblyAiKey: "stream:get-assemblyai-key",
+  setAssemblyAiKey: "stream:set-assemblyai-key"
 };
 const liveStreamBridge = {
   getEngineState: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.engineState),
-  startEngine: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.engineStart),
+  startEngine: (sttSource) => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.engineStart, sttSource),
   stopEngine: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.engineStop),
   openOutputWindow: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.openOutput),
   saveExport: (kind) => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.saveExport, kind),
+  getAssemblyAiKey: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.getAssemblyAiKey),
+  setAssemblyAiKey: (apiKey) => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.setAssemblyAiKey, apiKey),
   onEngineStateChanged: (listener) => {
     const wrapped = (event, state) => {
       listener(state);

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { app } from "electron";
+import type { SttSource } from "@shared/live-stream";
 
 export type EnginePaths = {
   root: string;
@@ -14,10 +15,10 @@ export type EnginePaths = {
 };
 
 export function resolveEngineRoot(): string {
-  return path.join(app.getPath("desktop") , "LCAudioBundles", "bundle")
+  return path.join(app.getPath("desktop"), "LCAudioBundles", "bundle");
 }
 
-export function resolveEnginePaths(): EnginePaths {
+export function resolveEnginePaths(sttSource: SttSource = "local"): EnginePaths {
   const root = resolveEngineRoot();
   const streamDir = path.join(root, "LCABStream");
   const paths: Omit<EnginePaths, "missing"> = {
@@ -30,13 +31,17 @@ export function resolveEnginePaths(): EnginePaths {
     ttsExe: path.join(root, "LCABT", "LCABT.exe"),
   };
 
-  const missing = [
+  const requiredEntries: Array<[string, string]> = [
     ["LCABStream/LCABStream.exe", paths.streamExe],
     ["LCABStream/ffmpeg.exe", paths.ffmpegExe],
     ["LCABStream/ffprobe.exe", paths.ffprobeExe],
-    ["LCABS/LCABS.exe", paths.sttExe],
     ["LCABT/LCABT.exe", paths.ttsExe],
-  ]
+  ];
+  if (sttSource === "local") {
+    requiredEntries.push(["LCABS/LCABS.exe", paths.sttExe]);
+  }
+
+  const missing = requiredEntries
     .filter(([, filePath]) => !existsSync(filePath))
     .map(([label]) => label);
 

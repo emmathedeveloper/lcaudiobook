@@ -6,6 +6,7 @@ import type {
   SavedExport,
   StreamEngineState,
   StreamExportKind,
+  SttSource,
 } from '@shared/live-stream'
 
 const liveStreamBridge: LiveStreamBridge = {
@@ -13,8 +14,8 @@ const liveStreamBridge: LiveStreamBridge = {
     ipcRenderer.invoke(LIVE_STREAM_CHANNELS.engineState) as Promise<
       LiveStreamResult<StreamEngineState>
     >,
-  startEngine: () =>
-    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.engineStart) as Promise<
+  startEngine: (sttSource?: SttSource) =>
+    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.engineStart, sttSource) as Promise<
       LiveStreamResult<StreamEngineState>
     >,
   stopEngine: () =>
@@ -26,6 +27,14 @@ const liveStreamBridge: LiveStreamBridge = {
   saveExport: (kind: StreamExportKind) =>
     ipcRenderer.invoke(LIVE_STREAM_CHANNELS.saveExport, kind) as Promise<
       LiveStreamResult<SavedExport | null>
+    >,
+  getAssemblyAiKey: () =>
+    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.getAssemblyAiKey) as Promise<
+      LiveStreamResult<string>
+    >,
+  setAssemblyAiKey: (apiKey: string) =>
+    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.setAssemblyAiKey, apiKey) as Promise<
+      LiveStreamResult<null>
     >,
   onEngineStateChanged: (listener: (state: StreamEngineState) => void) => {
     const wrapped = (event: Electron.IpcRendererEvent, state: StreamEngineState) => {

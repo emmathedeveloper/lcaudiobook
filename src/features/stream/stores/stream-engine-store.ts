@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { StreamEngineState } from "@shared/live-stream";
+import type { StreamEngineState, SttSource } from "@shared/live-stream";
 
 type StreamEngineStoreState = {
   engine: StreamEngineState | null;
@@ -7,7 +7,7 @@ type StreamEngineStoreState = {
   isRequesting: boolean;
   connect: () => void;
   disconnect: () => void;
-  startEngine: () => Promise<boolean>;
+  startEngine: (sttSource?: SttSource) => Promise<boolean>;
   stopEngine: () => Promise<boolean>;
   clearActionError: () => void;
 };
@@ -75,7 +75,7 @@ export const useStreamEngineStore = create<StreamEngineStoreState>()((set, get) 
       unsubscribeEngineState = null;
     },
 
-    startEngine: async () => {
+    startEngine: async (sttSource) => {
       const bridge = getBridge();
       if (!bridge) {
         set({
@@ -86,7 +86,7 @@ export const useStreamEngineStore = create<StreamEngineStoreState>()((set, get) 
       }
       set({ isRequesting: true, actionError: null });
       try {
-        const result = await bridge.startEngine();
+        const result = await bridge.startEngine(sttSource);
         if (result.ok) {
           set({ engine: result.data });
           return true;

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import {
-  AFRICA_TTS_DEFAULT_BUFFER_SECONDS,
   DEFAULT_BUFFER_SECONDS,
   MAX_BUFFER_SECONDS,
   MIN_BUFFER_SECONDS,
   SPEAKING_RATE_OPTIONS,
+  STT_SOURCE_OPTIONS,
   TTS_BACKEND_OPTIONS,
   type StreamExportKind,
   type StreamInputMode,
@@ -396,11 +396,13 @@ function EngineStatusSection() {
           <div className="flex items-center justify-between gap-2">
             <dt className="text-muted-foreground">STT · LCABS</dt>
             <dd className="font-medium">
-              {engine?.sttOnline
-                ? engine.sttStreamMode
-                  ? "Online · stream on"
-                  : "Online · stream off"
-                : "Offline"}
+              {engine?.sttRequired === false
+                ? "Not required"
+                : engine?.sttOnline
+                  ? engine.sttStreamMode
+                    ? "Online · stream on"
+                    : "Online · stream off"
+                  : "Offline"}
             </dd>
           </div>
           <div className="flex items-center justify-between gap-2">
@@ -1093,6 +1095,98 @@ function ControlsSection({
   );
 }
 
+function VoiceCloneSection() {
+  const engineReady = useStreamEngineStore((state) => state.engine?.phase === "ready");
+  const voiceCloningAvailable = useTtsSettingsStore((state) => state.voiceCloningAvailable);
+  const voiceCloneActive = useTtsSettingsStore((state) => state.voiceCloneActive);
+  const customVoice = useTtsSettingsStore((state) => state.customVoice);
+  const isVoiceUpdating = useTtsSettingsStore((state) => state.isVoiceUpdating);
+  const isUpdating = useTtsSettingsStore((state) => state.isUpdating);
+  const voiceError = useTtsSettingsStore((state) => state.voiceError);
+  const uploadVoiceClone = useTtsSettingsStore((state) => state.uploadVoiceClone);
+  const resetVoiceClone = useTtsSettingsStore((state) => state.resetVoiceClone);
+  const clearVoiceError = useTtsSettingsStore((state) => state.clearVoiceError);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const isUnavailable = voiceCloningAvailable === false;
+  const isDisabled = !engineReady || isVoiceUpdating || isUpdating || isUnavailable;
+  const hasCustomVoice = voiceCloneActive || Boolean(customVoice);
+
+  const meta = isVoiceUpdating
+    ? "Updating"
+    : hasCustomVoice
+      ? "Cloned"
+      : "Default";
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    void uploadVoiceClone(file);
+  };
+
+  return (
+    <section className="flex h-full min-h-0 flex-col">
+      <PanelHeader title="Voice cloning" meta={meta} />
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3 text-xs">
+        <div className="space-y-0.5 text-[11px]">
+          <p className="text-muted-foreground">Active voice</p>
+          <p className="truncate font-medium" title={customVoice ?? "Default (native voice)"}>
+            {customVoice ?? "Default (native voice)"}
+          </p>
+        </div>
+
+        {voiceError ? (
+          <div className="space-y-1.5 border border-destructive/30 p-2 text-[11px] text-destructive">
+            <p className="leading-snug">{voiceError}</p>
+            <Button size="xs" variant="outline" onClick={clearVoiceError}>
+              Dismiss
+            </Button>
+          </div>
+        ) : null}
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".wav,.mp3,.m4a,audio/wav,audio/mpeg,audio/mp4"
+          disabled={isDisabled}
+          onChange={handleFileChange}
+          className="sr-only"
+          aria-label="Upload reference voice clip"
+        />
+
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            size="sm"
+            disabled={isDisabled}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {isVoiceUpdating ? "Uploading…" : "Upload clip"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={isDisabled || !hasCustomVoice}
+            onClick={() => void resetVoiceClone()}
+          >
+            Reset default
+          </Button>
+        </div>
+
+        <p className="text-[11px] text-muted-foreground">
+          {!engineReady
+            ? "Waiting for engines."
+            : isUnavailable
+              ? "OpenVoice v2 cloning is not available."
+              : "Shared across MMS & Piper. Upload a 3–10s WAV, MP3, or M4A clip."}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 function TtsControlSection() {
   const engineReady = useStreamEngineStore((state) => state.engine?.phase === "ready");
   const backend = useTtsSettingsStore((state) => state.backend);
@@ -1263,9 +1357,22 @@ function TtsControlSection() {
 }
 
 function SttControlSection() {
-  const sttOnline = useStreamEngineStore(
-    (state) => state.engine?.phase === "ready" && state.engine.sttOnline === true,
-  );
+  const engine = useStreamEngineStore((state) => state.engine);
+  const startEngine = useStreamEngineStore((state) => state.startEngine);
+  const isEngineRequesting = useStreamEngineStore((state) => state.isRequesting);
+  const livePhase = useLiveStreamStore(selectSessionPhase);
+  const isResetting = useLiveStreamStore((state) => state.isResetting);
+
+  const sttSource = useSttSettingsStore((state) => state.sttSource);
+  const assemblyAiToken = useSttSettingsStore((state) => state.assemblyAiToken);
+  const isSavingKey = useSttSettingsStore((state) => state.isSavingKey);
+  const keySavedAt = useSttSettingsStore((state) => state.keySavedAt);
+  const keyError = useSttSettingsStore((state) => state.keyError);
+  const setSttSource = useSttSettingsStore((state) => state.setSttSource);
+  const setAssemblyAiToken = useSttSettingsStore((state) => state.setAssemblyAiToken);
+  const saveAssemblyAiToken = useSttSettingsStore((state) => state.saveAssemblyAiToken);
+
+  const sttOnline = engine?.phase === "ready" && engine.sttOnline === true;
   const models = useSttSettingsStore((state) => state.models);
   const currentModelId = useSttSettingsStore((state) => state.currentModelId);
   const isLoading = useSttSettingsStore((state) => state.isLoading);
@@ -1275,9 +1382,14 @@ function SttControlSection() {
   const changeModel = useSttSettingsStore((state) => state.changeModel);
 
   const isBusy = isLoading || isUpdating;
+  const sessionLocked = livePhase !== "idle" || isResetting;
   const hasSettings = models.length > 0 || currentModelId !== "";
   const controlsDisabled = !sttOnline || isBusy || !hasSettings;
   const selectedModel = models.find((model) => model.id === currentModelId) ?? null;
+  const sttSourceItems = useMemo(
+    () => STT_SOURCE_OPTIONS.map((option) => ({ value: option.id, label: option.label })),
+    [],
+  );
   const modelItems = useMemo(() => {
     const items = models.map((model) => ({ value: model.id, label: model.name }));
     if (!selectedModel && currentModelId) {
@@ -1286,74 +1398,162 @@ function SttControlSection() {
     return items;
   }, [currentModelId, models, selectedModel]);
 
+  const handleSourceChange = (value: string | null) => {
+    if (value !== "local" && value !== "external") {
+      return;
+    }
+    if (value === sttSource || sessionLocked) {
+      return;
+    }
+    setSttSource(value);
+    if (engine && engine.phase !== "starting" && engine.sttSource !== value) {
+      void startEngine(value);
+    }
+  };
+
   return (
     <section className="flex h-full min-h-0 flex-col">
       <PanelHeader
         title="STT control"
-        meta={isUpdating ? "Switching" : isLoading ? "Loading" : undefined}
+        meta={
+          sttSource === "external"
+            ? "External"
+            : isUpdating
+              ? "Switching"
+              : isLoading
+                ? "Loading"
+                : undefined
+        }
         action={
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            disabled={!sttOnline || isBusy}
-            aria-label="Reload STT models"
-            onClick={() => void reload()}
-          >
-            <RefreshCw />
-          </Button>
+          sttSource === "local" ? (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              disabled={!sttOnline || isBusy}
+              aria-label="Reload STT models"
+              onClick={() => void reload()}
+            >
+              <RefreshCw />
+            </Button>
+          ) : undefined
         }
       />
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-xs">
-        {error ? (
-          <div className="space-y-1.5 border border-destructive/30 p-2 text-[11px] text-destructive">
-            <p>{error}</p>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={!sttOnline || isBusy}
-              onClick={() => void reload()}
-            >
-              Try again
-            </Button>
-          </div>
-        ) : null}
+        <div className="space-y-1">
+          <label className="text-[11px] font-medium text-muted-foreground">STT source</label>
+          <Select
+            value={sttSource}
+            items={sttSourceItems}
+            disabled={sessionLocked || isEngineRequesting}
+            onValueChange={handleSourceChange}
+          >
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {sttSourceItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-        {!hasSettings ? (
-          <p className="text-muted-foreground">
-            {isLoading
-              ? "Loading speech models…"
-              : sttOnline
-                ? "Speech models could not be loaded."
-                : "Waiting for STT engine."}
-          </p>
-        ) : (
-          <div className="space-y-1">
-            <label className="text-[11px] font-medium text-muted-foreground">STT model</label>
-            <Select
-              value={currentModelId}
-              items={modelItems}
-              disabled={controlsDisabled || models.length === 0}
-              onValueChange={(value) => {
-                if (typeof value === "string" && value) {
-                  void changeModel(value);
-                }
-              }}
+        {sttSource === "external" ? (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="assemblyai-token"
+              className="text-[11px] font-medium text-muted-foreground"
             >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="No installed models" />
-              </SelectTrigger>
-              <SelectContent>
-                {modelItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {selectedModel ? (
-              <p className="pt-1 text-[11px] text-muted-foreground">{selectedModel.name}</p>
+              AssemblyAI API key / token
+            </label>
+            <Input
+              id="assemblyai-token"
+              type="password"
+              value={assemblyAiToken}
+              disabled={sessionLocked || isSavingKey}
+              placeholder="Paste token or API key"
+              onChange={(event) => setAssemblyAiToken(event.target.value)}
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                size="xs"
+                disabled={sessionLocked || isSavingKey}
+                onClick={() => void saveAssemblyAiToken(assemblyAiToken)}
+              >
+                {isSavingKey ? "Saving…" : "Save key"}
+              </Button>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={sessionLocked || isSavingKey || !assemblyAiToken}
+                onClick={() => void saveAssemblyAiToken("")}
+              >
+                Clear
+              </Button>
+              {keySavedAt !== null ? (
+                <span className="text-[11px] text-muted-foreground">Saved</span>
+              ) : null}
+            </div>
+            {keyError ? (
+              <p className="text-[11px] text-destructive">{keyError}</p>
             ) : null}
           </div>
+        ) : (
+          <>
+            {error ? (
+              <div className="space-y-1.5 border border-destructive/30 p-2 text-[11px] text-destructive">
+                <p>{error}</p>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!sttOnline || isBusy}
+                  onClick={() => void reload()}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : null}
+
+            {!hasSettings ? (
+              <p className="text-muted-foreground">
+                {isLoading
+                  ? "Loading speech models…"
+                  : sttOnline
+                    ? "Speech models could not be loaded."
+                    : "Waiting for STT engine."}
+              </p>
+            ) : (
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-muted-foreground">STT model</label>
+                <Select
+                  value={currentModelId}
+                  items={modelItems}
+                  disabled={controlsDisabled || models.length === 0}
+                  onValueChange={(value) => {
+                    if (typeof value === "string" && value) {
+                      void changeModel(value);
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="No installed models" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {modelItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {selectedModel ? (
+                  <p className="pt-1 text-[11px] text-muted-foreground">{selectedModel.name}</p>
+                ) : null}
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>
@@ -1363,19 +1563,17 @@ function SttControlSection() {
 const MainScreen = () => {
   const engine = useStreamEngineStore((state) => state.engine);
   const engineReady = engine?.phase === "ready";
-  const sttOnline = engineReady === true && engine.sttOnline === true;
+  const sttSource = useSttSettingsStore((state) => state.sttSource);
+  const sttOnline = engineReady === true && engine.sttOnline === true && sttSource === "local";
   const captureStartPreview = useMediaCaptureStore((state) => state.startPreview);
   const isPreviewing = useMediaCaptureStore((state) => state.stream !== null);
   const isAcquiring = useMediaCaptureStore((state) => state.isAcquiring);
   const livePhase = useLiveStreamStore(selectSessionPhase);
   const isResetting = useLiveStreamStore((state) => state.isResetting);
-  const ttsBackend = useTtsSettingsStore((state) => state.backend);
 
   const [inputMode, setInputMode] = useState<StreamInputMode>("audio_video");
   const [outputMode, setOutputMode] = useState<StreamOutputMode>("audio_video");
   const [bufferSeconds, setBufferSeconds] = useState(DEFAULT_BUFFER_SECONDS);
-  const didEditBufferRef = useRef(false);
-  const previousTtsBackendRef = useRef(ttsBackend);
   const didAutoPreviewRef = useRef(false);
 
   const sessionLocked = livePhase !== "idle" || isResetting;
@@ -1415,6 +1613,10 @@ const MainScreen = () => {
   }, [sttOnline]);
 
   useEffect(() => {
+    void useSttSettingsStore.getState().loadAssemblyAiToken();
+  }, []);
+
+  useEffect(() => {
     useTtsSettingsStore.getState().setEnabled(engineReady === true);
   }, [engineReady]);
 
@@ -1425,19 +1627,6 @@ const MainScreen = () => {
     didAutoPreviewRef.current = true;
     void captureStartPreview(true);
   }, [captureStartPreview]);
-
-  useEffect(() => {
-    const previousBackend = previousTtsBackendRef.current;
-    previousTtsBackendRef.current = ttsBackend;
-
-    if (ttsBackend !== "africa_tts" || previousBackend === "africa_tts" || sessionLocked) {
-      return;
-    }
-    if (previousBackend === null && didEditBufferRef.current) {
-      return;
-    }
-    setBufferSeconds(AFRICA_TTS_DEFAULT_BUFFER_SECONDS);
-  }, [sessionLocked, ttsBackend]);
 
   const effectiveOutputMode: StreamOutputMode = inputMode === "audio" ? "audio" : outputMode;
 
@@ -1471,7 +1660,6 @@ const MainScreen = () => {
     if (sessionLocked) {
       return;
     }
-    didEditBufferRef.current = true;
     setBufferSeconds(nextSeconds);
   };
 
@@ -1531,13 +1719,18 @@ const MainScreen = () => {
 
         <ResizablePanel minSize={"10%"} maxSize={"30%"}>
           <ResizablePanelGroup orientation="vertical">
+            {/**Voice cloning */}
+            <ResizablePanel minSize={"15%"} defaultSize={"28%"}>
+              <VoiceCloneSection />
+            </ResizablePanel>
+            <ResizableHandle withHandle />
             {/**TTS control */}
-            <ResizablePanel minSize={"50%"} defaultSize={"50%"}>
+            <ResizablePanel minSize={"20%"} defaultSize={"40%"}>
               <TtsControlSection />
             </ResizablePanel>
             <ResizableHandle withHandle />
             {/**STT control */}
-            <ResizablePanel minSize={"50%"} defaultSize={"50%"}>
+            <ResizablePanel minSize={"15%"} defaultSize={"32%"}>
               <SttControlSection />
             </ResizablePanel>
           </ResizablePanelGroup>

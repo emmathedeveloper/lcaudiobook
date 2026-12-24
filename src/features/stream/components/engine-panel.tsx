@@ -75,18 +75,24 @@ export function EnginePanel() {
   const isStarting = !engine || engine.phase === "starting" || isRequesting;
   const canStop = engine !== null && engine.phase !== "stopped" && engine.phase !== "starting";
 
-  const sttTone: HealthTone = engine?.sttOnline
-    ? engine.sttStreamMode
-      ? "ok"
-      : "warn"
-    : isReady
-      ? "bad"
-      : "muted";
-  const sttValue = engine?.sttOnline
-    ? engine.sttStreamMode
-      ? "Online · stream mode"
-      : "Online · stream off"
-    : "Offline";
+  const sttTone: HealthTone =
+    engine?.sttRequired === false
+      ? "muted"
+      : engine?.sttOnline
+        ? engine.sttStreamMode
+          ? "ok"
+          : "warn"
+        : isReady
+          ? "bad"
+          : "muted";
+  const sttValue =
+    engine?.sttRequired === false
+      ? "Not required"
+      : engine?.sttOnline
+        ? engine.sttStreamMode
+          ? "Online · stream mode"
+          : "Online · stream off"
+        : "Offline";
 
   const ttsTone: HealthTone = engine?.ttsOnline
     ? engine.ttsStreamMode

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { SttModel, SttModelsResponse } from "@shared/live-stream";
+import type { SttModel, SttModelsResponse, SttSource } from "@shared/live-stream";
 import {
   getSttModels,
   setSttModel as requestSttModel,
@@ -23,6 +23,11 @@ function availableModels(response: SttModelsResponse): SttModel[] {
 }
 
 type SttSettingsStoreState = {
+  sttSource: SttSource;
+  assemblyAiToken: string;
+  isSavingKey: boolean;
+  keySavedAt: number | null;
+  keyError: string | null;
   backend: string | null;
   models: SttModel[];
   currentModelId: string;
@@ -31,6 +36,10 @@ type SttSettingsStoreState = {
   isLoading: boolean;
   isUpdating: boolean;
   error: string | null;
+  setSttSource: (source: SttSource) => void;
+  setAssemblyAiToken: (token: string) => void;
+  loadAssemblyAiToken: () => Promise<void>;
+  saveAssemblyAiToken: (token: string) => Promise<boolean>;
   setEnabled: (enabled: boolean) => void;
   reload: () => Promise<void>;
   changeModel: (nextModelId: string) => Promise<void>;
@@ -79,6 +88,11 @@ export const useSttSettingsStore = create<SttSettingsStoreState>()((set, get) =>
   };
 
   return {
+    sttSource: "local",
+    assemblyAiToken: "",
+    isSavingKey: false,
+    keySavedAt: null,
+    keyError: null,
     backend: null,
     models: [],
     currentModelId: "",
@@ -87,6 +101,57 @@ export const useSttSettingsStore = create<SttSettingsStoreState>()((set, get) =>
     isLoading: false,
     isUpdating: false,
     error: null,
+
+    setSttSource: (source) => {
+      set({ sttSource: source, error: null });
+    },
+
+    setAssemblyAiToken: (token) => {
+      set({ assemblyAiToken: token, keyError: null, keySavedAt: null });
+    },
+
+    loadAssemblyAiToken: async () => {
+      const bridge = window.lcaudio?.stream;
+      if (!bridge) {
+        return;
+      }
+      try {
+        const result = await bridge.getAssemblyAiKey();
+        if (result.ok) {
+          set({ assemblyAiToken: result.data, keyError: null });
+        } else {
+          set({ keyError: result.error.message });
+        }
+      } catch (loadError) {
+        console.error("[live-stream] Could not load AssemblyAI API key:", loadError);
+        set({ keyError: "Could not load the saved AssemblyAI API key." });
+      }
+    },
+
+    saveAssemblyAiToken: async (token) => {
+      const bridge = window.lcaudio?.stream;
+      if (!bridge) {
+        set({ keyError: "Storage bridge is unavailable. Restart the application." });
+        return false;
+      }
+      const trimmed = token.trim();
+      set({ isSavingKey: true, keyError: null });
+      try {
+        const result = await bridge.setAssemblyAiKey(trimmed);
+        if (!result.ok) {
+          set({ keyError: result.error.message });
+          return false;
+        }
+        set({ assemblyAiToken: trimmed, keySavedAt: Date.now() });
+        return true;
+      } catch (saveError) {
+        console.error("[live-stream] Could not save AssemblyAI API key:", saveError);
+        set({ keyError: "Could not save the AssemblyAI API key." });
+        return false;
+      } finally {
+        set({ isSavingKey: false });
+      }
+    },
 
     setEnabled: (nextEnabled) => {
       const wasEnabled = enabled;

@@ -6,9 +6,11 @@ export const STT_API_ORIGIN = "http://127.0.0.1:5023";
 export const TTS_API_ORIGIN = "http://127.0.0.1:5024";
 
 export const DEFAULT_BUFFER_SECONDS = 300;
-export const AFRICA_TTS_DEFAULT_BUFFER_SECONDS = 900;
 export const MIN_BUFFER_SECONDS = 5;
 export const MAX_BUFFER_SECONDS = 3600;
+
+export const sttSourceSchema = z.enum(["local", "external"]);
+export type SttSource = z.infer<typeof sttSourceSchema>;
 
 export const streamInputModeSchema = z.enum(["audio_video", "audio"]);
 export type StreamInputMode = z.infer<typeof streamInputModeSchema>;
@@ -16,7 +18,7 @@ export type StreamInputMode = z.infer<typeof streamInputModeSchema>;
 export const streamOutputModeSchema = z.enum(["audio_video", "audio"]);
 export type StreamOutputMode = z.infer<typeof streamOutputModeSchema>;
 
-export const ttsBackendSchema = z.enum(["mms_tts", "africa_tts", "piper_tts"]);
+export const ttsBackendSchema = z.enum(["mms_tts", "piper_tts"]);
 export type TtsBackend = z.infer<typeof ttsBackendSchema>;
 
 export const streamStatusSchema = z
@@ -75,6 +77,7 @@ export const captionsResponseSchema = z.object({
 
 export const streamConfigSchema = z
   .object({
+    stt_source: sttSourceSchema.optional(),
     buffer_seconds: z.number().int().default(300),
     input_mode: streamInputModeSchema.default("audio_video"),
     output_mode: streamOutputModeSchema.default("audio_video"),
@@ -88,6 +91,7 @@ export type StreamConfig = z.infer<typeof streamConfigSchema>;
 export type StreamConfigPatch = Partial<
   Pick<
     StreamConfig,
+    | "stt_source"
     | "buffer_seconds"
     | "input_mode"
     | "output_mode"
@@ -120,6 +124,7 @@ export const streamConfigResponseSchema = z.object({
 });
 
 export type StreamStartPayload = {
+  stt_source?: SttSource;
   source_type: "live";
   input_mode: StreamInputMode;
   output_mode: StreamOutputMode;
@@ -202,17 +207,40 @@ export const ttsHealthSchema = z
     target_lang: z.string(),
     tts_lang_folder: z.string(),
     speaking_rate: z.number().default(1),
+    stream_mode: z.boolean().optional(),
+    piper_tts_available: z.boolean().optional(),
+    voice_cloning_available: z.boolean().optional(),
+    voice_clone_active: z.boolean().optional(),
+    custom_voice: z.string().nullable().optional(),
   })
   .passthrough();
 
 export type TtsHealth = z.infer<typeof ttsHealthSchema>;
+
+export const voiceCloneResponseSchema = z
+  .object({
+    status: z.string().optional(),
+    custom_voice: z.string().nullable().optional(),
+    voice: z.string().nullable().optional(),
+    filename: z.string().nullable().optional(),
+  })
+  .passthrough();
+
+export type VoiceCloneResponse = z.infer<typeof voiceCloneResponseSchema>;
+
+export const STT_SOURCE_OPTIONS: ReadonlyArray<{
+  id: SttSource;
+  label: string;
+}> = [
+  { id: "local", label: "Local offline (LCABS)" },
+  { id: "external", label: "External (AssemblyAI)" },
+];
 
 export const TTS_BACKEND_OPTIONS: ReadonlyArray<{
   id: TtsBackend;
   label: string;
 }> = [
   { id: "mms_tts", label: "Default TTS (Fast)" },
-  { id: "africa_tts", label: "Natural Language (Voice Cloning)" },
   { id: "piper_tts", label: "Chinese (Mandarin) Language" },
 ];
 
@@ -225,6 +253,8 @@ export type StreamEngineState = {
   engineRoot: string;
   ownedByApp: boolean;
   readyToStream: boolean;
+  sttSource: SttSource;
+  sttRequired: boolean;
   ffmpegAvailable: boolean | null;
   sttOnline: boolean;
   sttStreamMode: boolean;
@@ -262,10 +292,12 @@ export type SavedExport = {
 
 export type LiveStreamBridge = {
   getEngineState: () => Promise<LiveStreamResult<StreamEngineState>>;
-  startEngine: () => Promise<LiveStreamResult<StreamEngineState>>;
+  startEngine: (sttSource?: SttSource) => Promise<LiveStreamResult<StreamEngineState>>;
   stopEngine: () => Promise<LiveStreamResult<StreamEngineState>>;
   openOutputWindow: () => Promise<LiveStreamResult<null>>;
   saveExport: (kind: StreamExportKind) => Promise<LiveStreamResult<SavedExport | null>>;
+  getAssemblyAiKey: () => Promise<LiveStreamResult<string>>;
+  setAssemblyAiKey: (apiKey: string) => Promise<LiveStreamResult<null>>;
   onEngineStateChanged: (listener: (state: StreamEngineState) => void) => () => void;
 };
 

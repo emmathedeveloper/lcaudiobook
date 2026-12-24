@@ -18,6 +18,7 @@ import {
   ttsConfigResponseSchema,
   ttsHealthSchema,
   ttsLanguagesResponseSchema,
+  voiceCloneResponseSchema,
   type StreamCaption,
   type StreamConfig,
   type StreamConfigPatch,
@@ -28,6 +29,7 @@ import {
   type TtsBackend,
   type TtsHealth,
   type TtsLanguagesResponse,
+  type VoiceCloneResponse,
 } from "@shared/live-stream";
 
 export class LiveStreamApiError extends Error {
@@ -240,5 +242,76 @@ export async function updateTtsConfig(patch: TtsConfigUpdate): Promise<void> {
   await requestJson(`${TTS_API_ORIGIN}/config`, ttsConfigResponseSchema, {
     method: "POST",
     body: patch,
+  });
+}
+
+async function parseJsonResponse<T>(
+  url: string,
+  response: Response,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    throw new LiveStreamApiError("The connection closed before the engine finished responding.");
+  }
+
+  let payload: unknown = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      if (!response.ok) {
+        throw new LiveStreamApiError(`The engine returned an error (HTTP ${response.status}).`);
+      }
+      throw new LiveStreamApiError("The engine returned an unreadable response.");
+    }
+  }
+
+  if (!response.ok) {
+    throw new LiveStreamApiError(extractErrorText(payload, response.status));
+  }
+  if (payload === null) {
+    throw new LiveStreamApiError("The engine returned an empty response.");
+  }
+
+  const parsed = schema.safeParse(payload);
+  if (!parsed.success) {
+    console.error("[live-stream] Unexpected engine response", url, parsed.error.issues);
+    throw new LiveStreamApiError("The engine returned an unexpected response.");
+  }
+  return parsed.data;
+}
+
+export async function uploadVoiceClone(file: File): Promise<VoiceCloneResponse> {
+  const url = `${TTS_API_ORIGIN}/voice-clone`;
+  const form = new FormData();
+  form.append("file", file, file.name);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (error) {
+    if (
+      error instanceof DOMException &&
+      (error.name === "TimeoutError" || error.name === "AbortError")
+    ) {
+      throw new LiveStreamApiError("The engine took too long to respond.");
+    }
+    throw new LiveStreamApiError(
+      "Could not reach the TTS engine. Make sure it is running and try again.",
+    );
+  }
+  return parseJsonResponse(url, response, voiceCloneResponseSchema);
+}
+
+export function resetVoiceClone(): Promise<VoiceCloneResponse> {
+  return requestJson(`${TTS_API_ORIGIN}/voice-clone`, voiceCloneResponseSchema, {
+    method: "POST",
+    body: { reset: true },
   });
 }

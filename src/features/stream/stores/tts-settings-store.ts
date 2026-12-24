@@ -3,8 +3,10 @@ import type { TtsBackend, TtsLanguage } from "@shared/live-stream";
 import {
   getTtsHealth,
   getTtsLanguages,
+  resetVoiceClone as requestResetVoiceClone,
   setTtsBackend as requestTtsBackend,
   updateTtsConfig,
+  uploadVoiceClone as requestUploadVoiceClone,
 } from "@src/features/stream/lib/api";
 
 function messageFromError(error: unknown, fallback: string): string {
@@ -21,15 +23,23 @@ type TtsSettingsStoreState = {
   targetLang: string;
   ttsFolder: string;
   speakingRate: number;
+  voiceCloningAvailable: boolean | null;
+  voiceCloneActive: boolean;
+  customVoice: string | null;
   isLoading: boolean;
   isUpdating: boolean;
+  isVoiceUpdating: boolean;
   error: string | null;
+  voiceError: string | null;
   setEnabled: (enabled: boolean) => void;
   reload: () => Promise<void>;
   changeBackend: (nextBackend: TtsBackend) => Promise<void>;
   changeLanguage: (nllb: string) => Promise<void>;
   changeSpeakingRate: (nextRate: number) => Promise<void>;
+  uploadVoiceClone: (file: File) => Promise<boolean>;
+  resetVoiceClone: () => Promise<boolean>;
   clearError: () => void;
+  clearVoiceError: () => void;
 };
 
 export const useTtsSettingsStore = create<TtsSettingsStoreState>()((set, get) => {
@@ -53,6 +63,9 @@ export const useTtsSettingsStore = create<TtsSettingsStoreState>()((set, get) =>
         targetLang: languageResponse.target_lang,
         ttsFolder: languageResponse.tts_lang_folder,
         speakingRate: health.speaking_rate,
+        voiceCloningAvailable: health.voice_cloning_available ?? null,
+        voiceCloneActive: health.voice_clone_active ?? Boolean(health.custom_voice),
+        customVoice: health.custom_voice ?? null,
       });
     } catch (loadError) {
       if (requestId !== loadRequest) {
@@ -73,9 +86,14 @@ export const useTtsSettingsStore = create<TtsSettingsStoreState>()((set, get) =>
     targetLang: "",
     ttsFolder: "",
     speakingRate: 1,
+    voiceCloningAvailable: null,
+    voiceCloneActive: false,
+    customVoice: null,
     isLoading: false,
     isUpdating: false,
+    isVoiceUpdating: false,
     error: null,
+    voiceError: null,
 
     setEnabled: (nextEnabled) => {
       const wasEnabled = enabled;
@@ -168,8 +186,78 @@ export const useTtsSettingsStore = create<TtsSettingsStoreState>()((set, get) =>
       }
     },
 
+    uploadVoiceClone: async (file) => {
+      const current = get();
+      if (!enabled || current.isVoiceUpdating || current.isUpdating) {
+        return false;
+      }
+      set({ isVoiceUpdating: true, voiceError: null });
+      try {
+        const response = await requestUploadVoiceClone(file);
+        const nextVoice =
+          response.custom_voice ?? response.voice ?? response.filename ?? file.name;
+        set({ customVoice: nextVoice, voiceCloneActive: true });
+        try {
+          const health = await getTtsHealth();
+          set({
+            customVoice: health.custom_voice ?? nextVoice,
+            voiceCloneActive: health.voice_clone_active ?? true,
+            voiceCloningAvailable:
+              health.voice_cloning_available ?? get().voiceCloningAvailable,
+          });
+        } catch {
+          // Keep the response-derived voice label if the follow-up health check fails.
+        }
+        return true;
+      } catch (uploadError) {
+        console.error("[live-stream] Could not upload voice clone:", uploadError);
+        set({
+          voiceError: messageFromError(uploadError, "Could not upload the reference voice clip."),
+        });
+        return false;
+      } finally {
+        set({ isVoiceUpdating: false });
+      }
+    },
+
+    resetVoiceClone: async () => {
+      const current = get();
+      if (!enabled || current.isVoiceUpdating || current.isUpdating) {
+        return false;
+      }
+      set({ isVoiceUpdating: true, voiceError: null });
+      try {
+        await requestResetVoiceClone();
+        set({ customVoice: null, voiceCloneActive: false });
+        try {
+          const health = await getTtsHealth();
+          set({
+            customVoice: health.custom_voice ?? null,
+            voiceCloneActive: health.voice_clone_active ?? false,
+            voiceCloningAvailable:
+              health.voice_cloning_available ?? get().voiceCloningAvailable,
+          });
+        } catch {
+          // Keep cleared customVoice if the follow-up health check fails.
+        }
+        return true;
+      } catch (resetError) {
+        console.error("[live-stream] Could not reset voice clone:", resetError);
+        set({
+          voiceError: messageFromError(resetError, "Could not reset to the default voice."),
+        });
+        return false;
+      } finally {
+        set({ isVoiceUpdating: false });
+      }
+    },
+
     clearError: () => {
       set({ error: null });
+    },
+
+    clearVoiceError: () => {
+      set({ voiceError: null });
     },
   };
 });

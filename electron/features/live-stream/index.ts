@@ -2,11 +2,13 @@ import { app, BrowserWindow, ipcMain } from "electron";
 import log from "electron-log";
 import {
   STREAM_EXPORT_KINDS,
+  sttSourceSchema,
   type LiveStreamResult,
   type StreamEngineState,
   type StreamExportKind,
 } from "@shared/live-stream";
 import { LIVE_STREAM_CHANNELS } from "@shared/live-stream-ipc";
+import storage from "../storage";
 import windowManager from "../window-manager";
 import { StreamEngineManager } from "./engine-manager";
 import { saveStreamExport } from "./exports";
@@ -34,7 +36,17 @@ export class LiveStreamService {
       data: this.engine.getState(),
     }));
 
-    ipcMain.handle(LIVE_STREAM_CHANNELS.engineStart, () => this.engine.start());
+    ipcMain.handle(LIVE_STREAM_CHANNELS.engineStart, (event, rawSttSource: unknown) => {
+      void event;
+      if (rawSttSource === undefined) {
+        return this.engine.start();
+      }
+      const parsed = sttSourceSchema.safeParse(rawSttSource);
+      if (!parsed.success) {
+        return failure("INVALID_REQUEST", "Invalid STT source.");
+      }
+      return this.engine.start(parsed.data);
+    });
     ipcMain.handle(LIVE_STREAM_CHANNELS.engineStop, () => this.engine.stop());
 
     ipcMain.handle(LIVE_STREAM_CHANNELS.openOutput, () => {
@@ -57,6 +69,32 @@ export class LiveStreamService {
       }
       const parent = BrowserWindow.fromWebContents(event.sender);
       return saveStreamExport(rawKind as StreamExportKind, parent);
+    });
+
+    ipcMain.handle(LIVE_STREAM_CHANNELS.getAssemblyAiKey, () => {
+      try {
+        const stored = storage.get("assemblyAiApiKey");
+        return { ok: true as const, data: typeof stored === "string" ? stored : "" };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unknown storage error.";
+        log.error("[live-stream] Could not read AssemblyAI API key:", message);
+        return failure("UNKNOWN", "Could not read the saved AssemblyAI API key.");
+      }
+    });
+
+    ipcMain.handle(LIVE_STREAM_CHANNELS.setAssemblyAiKey, (event, rawKey: unknown) => {
+      void event;
+      if (typeof rawKey !== "string") {
+        return failure("INVALID_REQUEST", "Invalid API key value.");
+      }
+      try {
+        storage.set("assemblyAiApiKey", rawKey.trim());
+        return { ok: true as const, data: null };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unknown storage error.";
+        log.error("[live-stream] Could not save AssemblyAI API key:", message);
+        return failure("UNKNOWN", "Could not save the AssemblyAI API key.");
+      }
     });
 
     this.engine.subscribe((state: StreamEngineState) => {

@@ -3,10 +3,12 @@ import log from "electron-log";
 import { z } from "zod";
 import {
   STREAM_API_ORIGIN,
+  sttSourceSchema,
   type LiveStreamError,
   type LiveStreamErrorCode,
   type LiveStreamResult,
   type StreamEngineState,
+  type SttSource,
 } from "@shared/live-stream";
 import { resolveEnginePaths } from "./paths";
 
@@ -24,6 +26,8 @@ const healthSchema = z
     ffmpeg_available: z.boolean().optional(),
     engines: z
       .object({
+        stt_source: sttSourceSchema.optional(),
+        stt_required: z.boolean().optional(),
         stt_online: z.boolean().optional(),
         stt_stream_mode: z.boolean().optional(),
         tts_online: z.boolean().optional(),
@@ -38,6 +42,8 @@ const healthSchema = z
 const activationSchema = z
   .object({
     status: z.string(),
+    stt_source: sttSourceSchema.optional(),
+    stt_required: z.boolean().optional(),
     ready_to_stream: z.boolean().optional(),
     stt_online: z.boolean().optional(),
     stt_stream_mode: z.boolean().optional(),
@@ -65,12 +71,17 @@ class StartupCancelled extends Error {
   }
 }
 
-function createStoppedState(engineRoot: string): StreamEngineState {
+function createStoppedState(
+  engineRoot: string,
+  sttSource: SttSource = "local",
+): StreamEngineState {
   return {
     phase: "stopped",
     engineRoot,
     ownedByApp: false,
     readyToStream: false,
+    sttSource,
+    sttRequired: sttSource === "local",
     ffmpegAvailable: null,
     sttOnline: false,
     sttStreamMode: false,
@@ -176,8 +187,13 @@ export class StreamEngineManager {
     };
   }
 
-  start(): Promise<LiveStreamResult<StreamEngineState>> {
-    if (this.state.phase === "ready" && this.state.readyToStream) {
+  start(sttSource?: SttSource): Promise<LiveStreamResult<StreamEngineState>> {
+    const requestedSource: SttSource = sttSource ?? this.state.sttSource ?? "local";
+    if (
+      this.state.phase === "ready" &&
+      this.state.readyToStream &&
+      this.state.sttSource === requestedSource
+    ) {
       return Promise.resolve({ ok: true, data: this.getState() });
     }
     if (this.startPromise) {
@@ -193,6 +209,8 @@ export class StreamEngineManager {
       phase: "starting",
       error: null,
       readyToStream: false,
+      sttSource: requestedSource,
+      sttRequired: requestedSource === "local",
       ffmpegAvailable: null,
       sttOnline: false,
       sttStreamMode: false,
@@ -201,7 +219,7 @@ export class StreamEngineManager {
       startedAt: null,
     });
 
-    const startPromise = this.runStart(token, abortController.signal)
+    const startPromise = this.runStart(token, abortController.signal, requestedSource)
       .catch((error: unknown): LiveStreamResult<StreamEngineState> => {
         if (error instanceof StartupCancelled || token !== this.operationToken) {
           return failure("ENGINE_START_FAILED", "Engine startup was cancelled.");
@@ -305,9 +323,10 @@ export class StreamEngineManager {
   private async runStart(
     token: number,
     signal: AbortSignal,
+    sttSource: SttSource,
   ): Promise<LiveStreamResult<StreamEngineState>> {
     this.assertCurrent(token);
-    const paths = resolveEnginePaths();
+    const paths = resolveEnginePaths(sttSource);
     if (!this.state.engineRoot) {
       this.updateState({ engineRoot: paths.root });
     }
@@ -354,7 +373,7 @@ export class StreamEngineManager {
     try {
       activationResponse = await postJson(
         "/activate-engines",
-        { enabled: true },
+        { enabled: true, stt_source: sttSource },
         ACTIVATION_TIMEOUT_MS,
         signal,
       );
@@ -364,7 +383,7 @@ export class StreamEngineManager {
       }
       throw new EngineStartupError(
         "ENGINE_START_FAILED",
-        "The streaming engine did not finish activating the speech and translation engines. Check the logs and try again.",
+        "The streaming engine did not finish activating the required engines. Check the logs and try again.",
       );
     }
 
@@ -386,6 +405,8 @@ export class StreamEngineManager {
       );
     }
 
+    const activeSource: SttSource = activation.stt_source ?? sttSource;
+    const sttRequired = activation.stt_required ?? activeSource === "local";
     const readyToStream =
       activation.status === "success" && activation.ready_to_stream === true;
     if (!readyToStream) {
@@ -393,6 +414,8 @@ export class StreamEngineManager {
         phase: "error",
         engineRoot: paths.root,
         ownedByApp,
+        sttSource: activeSource,
+        sttRequired,
         ffmpegAvailable: health.ffmpeg_available ?? null,
         sttOnline: activation.stt_online === true,
         sttStreamMode: activation.stt_stream_mode === true,
@@ -400,7 +423,9 @@ export class StreamEngineManager {
         ttsStreamMode: activation.tts_stream_mode === true,
         readyToStream: false,
         error:
-          "The engines are online but not ready to stream. Check that the STT and translation models are available and try again.",
+          activeSource === "external"
+            ? "The TTS engine is online but not ready to stream. Check that the translation and TTS models are available and try again."
+            : "The engines are online but not ready to stream. Check that the STT and translation models are available and try again.",
       });
       this.assertCurrent(token);
       return failure(
@@ -414,6 +439,8 @@ export class StreamEngineManager {
       phase: "ready",
       engineRoot: paths.root,
       ownedByApp,
+      sttSource: activeSource,
+      sttRequired,
       ffmpegAvailable: health.ffmpeg_available ?? true,
       sttOnline: activation.stt_online === true,
       sttStreamMode: activation.stt_stream_mode === true,
@@ -424,7 +451,7 @@ export class StreamEngineManager {
       startedAt: new Date().toISOString(),
     });
     log.info(
-      `[live-stream] Engines ready (owned=${ownedByApp}, STT stream mode=${activation.stt_stream_mode === true}, TTS stream mode=${activation.tts_stream_mode === true}).`,
+      `[live-stream] Engines ready (owned=${ownedByApp}, sttSource=${activeSource}, sttRequired=${sttRequired}, STT stream mode=${activation.stt_stream_mode === true}, TTS stream mode=${activation.tts_stream_mode === true}).`,
     );
     this.pollFailures = 0;
     this.startHealthPolling(token);
@@ -648,7 +675,12 @@ export class StreamEngineManager {
       }
       this.pollFailures = 0;
       const engines = health.engines;
+      const activeSource: SttSource = engines?.stt_source ?? this.state.sttSource;
+      const sttRequired = engines?.stt_required ?? activeSource === "local";
+      const sttReady = !sttRequired || engines?.stt_stream_mode === true;
       this.updateState({
+        sttSource: activeSource,
+        sttRequired,
         ffmpegAvailable: health.ffmpeg_available ?? this.state.ffmpegAvailable,
         sttOnline: engines?.stt_online ?? false,
         sttStreamMode: engines?.stt_stream_mode ?? false,
@@ -657,7 +689,7 @@ export class StreamEngineManager {
         readyToStream:
           health.status === "ready" &&
           engines?.ready_to_stream === true &&
-          engines.stt_stream_mode === true &&
+          sttReady &&
           engines.tts_stream_mode === true,
       });
     } catch (error) {

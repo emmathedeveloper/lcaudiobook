@@ -6,6 +6,7 @@ import {
   type StreamInputMode,
   type StreamOutputMode,
   type StreamStatus,
+  type SttSource,
 } from "@shared/live-stream";
 import {
   endStream,
@@ -17,11 +18,13 @@ import {
   stopStream,
   updateStreamConfig,
 } from "@src/features/stream/lib/api";
+import { AssemblyAiSession } from "@src/features/stream/lib/assembly-ai-session";
 import { isInputStreamStillDraining } from "@src/features/stream/lib/format";
 import { IngestSession, selectRecorderMimeType } from "@src/features/stream/lib/ingest-session";
 import { useMediaCaptureStore } from "./media-capture-store";
 import { useStreamEngineStore } from "./stream-engine-store";
 import { useStreamMonitorStore } from "./stream-monitor-store";
+import { useSttSettingsStore } from "./stt-settings-store";
 
 export type SessionPhase = "idle" | "starting" | "live" | "ending" | "ended";
 
@@ -164,6 +167,7 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
   let lastMatchedStatus: StreamStatus | null = null;
   let staleMonitorStatus: StreamStatus | null = null;
   let ingest: IngestSession | null = null;
+  let externalStt: AssemblyAiSession | null = null;
   let startAttempt = 0;
   let pauseDesired = false;
   let unsubscribeStore: (() => void) | null = null;
@@ -180,6 +184,9 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
     const currentIngest = ingest;
     ingest = null;
     currentIngest?.abort();
+    const currentExternalStt = externalStt;
+    externalStt = null;
+    currentExternalStt?.abort();
     useMediaCaptureStore.getState().release();
     sessionActive = false;
     endRequested = false;
@@ -475,6 +482,9 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
       const currentIngest = ingest;
       ingest = null;
       currentIngest?.abort();
+      const currentExternalStt = externalStt;
+      externalStt = null;
+      currentExternalStt?.abort();
       useMediaCaptureStore.getState().release();
       if (
         sessionActive &&
@@ -521,6 +531,22 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
         set({
           localError:
             "The streaming engines are not ready yet. Wait for them to finish starting, then try again.",
+        });
+        return false;
+      }
+
+      const sttSource: SttSource = useSttSettingsStore.getState().sttSource;
+      const assemblyAiToken = useSttSettingsStore.getState().assemblyAiToken.trim();
+      if (currentEngine.sttSource !== sttSource) {
+        set({
+          localError:
+            "The engine pipeline is running in a different STT mode. Wait for it to switch modes and try again.",
+        });
+        return false;
+      }
+      if (sttSource === "external" && !assemblyAiToken) {
+        set({
+          localError: "Enter an AssemblyAI API key or token in the STT panel before starting.",
         });
         return false;
       }
@@ -572,6 +598,7 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
         }
 
         await updateStreamConfig({
+          stt_source: sttSource,
           buffer_seconds: bufferSeconds,
           input_mode: inputMode,
           output_mode: outputMode,
@@ -584,6 +611,7 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
         }
 
         const started = await startStream({
+          stt_source: sttSource,
           source_type: "live",
           input_mode: inputMode,
           output_mode: outputMode,
@@ -615,13 +643,31 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
           }
         });
         ingest = activeIngest;
-        await activeIngest.start();
+
+        if (sttSource === "external") {
+          const activeExternalStt = new AssemblyAiSession(
+            mediaStream,
+            assemblyAiToken,
+            (message) => {
+              if (sessionId === newSessionId) {
+                void failActiveSession(message, newSessionId);
+              }
+            },
+          );
+          externalStt = activeExternalStt;
+          await Promise.all([activeIngest.start(), activeExternalStt.start()]);
+        } else {
+          await activeIngest.start();
+        }
 
         if (startAttempt !== attempt || sessionId !== newSessionId) {
           activeIngest.abort();
           if (ingest === activeIngest) {
             ingest = null;
           }
+          const staleExternalStt = externalStt;
+          externalStt = null;
+          staleExternalStt?.abort();
           try {
             await stopStream();
           } catch (stopError) {
@@ -655,6 +701,9 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
         const failedIngest = ingest;
         ingest = null;
         failedIngest?.abort();
+        const failedExternalStt = externalStt;
+        externalStt = null;
+        failedExternalStt?.abort();
         if (serverStarted) {
           try {
             await stopStream();
@@ -700,16 +749,22 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
       });
 
       const activeIngest = ingest;
+      const activeExternalStt = externalStt;
       try {
-        if (activeIngest) {
-          await activeIngest.finish();
-        }
+        await Promise.all([
+          activeIngest ? activeIngest.finish() : Promise.resolve(),
+          activeExternalStt ? activeExternalStt.finish() : Promise.resolve(),
+        ]);
       } catch (finishError) {
-        console.warn("[live-stream] Could not finish the ingest socket cleanly:", finishError);
+        console.warn("[live-stream] Could not finish the ingest sockets cleanly:", finishError);
         activeIngest?.abort();
+        activeExternalStt?.abort();
       }
       if (ingest === activeIngest) {
         ingest = null;
+      }
+      if (externalStt === activeExternalStt) {
+        externalStt = null;
       }
       if (!sessionActive || !endRequested) {
         return;
@@ -779,14 +834,17 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
         return;
       }
       const activeIngest = ingest;
+      const activeExternalStt = externalStt;
       if (!activeIngest) {
         return;
       }
       set({ pausePending: true, localError: null, pauseOptimistic: nextPaused });
       if (nextPaused) {
         activeIngest.pause();
+        activeExternalStt?.pause();
       } else {
         activeIngest.resume();
+        activeExternalStt?.resume();
       }
       try {
         await setStreamPaused(nextPaused);
@@ -794,8 +852,10 @@ export const useLiveStreamStore = create<LiveStreamStoreState>()((set, get) => {
       } catch (pauseError) {
         if (nextPaused) {
           activeIngest.resume();
+          activeExternalStt?.resume();
         } else {
           activeIngest.pause();
+          activeExternalStt?.pause();
         }
         if (mounted) {
           set({
