@@ -1,7 +1,7 @@
 {
   "name": "lcaudiobook",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
   "author": "Evberin Emmanuel <emmathedeveloper@gmail.com>",
   "description": "Audio Power House for LumenCore",
