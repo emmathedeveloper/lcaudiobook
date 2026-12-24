@@ -89,7 +89,7 @@ const UpdaterScreen = () => {
 				<div className="size-full flex flex-col items-center justify-center gap-4 py-4">
 					<h3 className="text-xl font-bold">v{updateInfo?.version}</h3>
 					<p className="text-center">
-						A new version of Grader is available.
+						A new version of LCAudioBook is available.
 					</p>
 					<small className="text-center flex items-center gap-2">
 						<Calendar size={15} /> {formatDate(updateInfo?.releaseDate!)}
