@@ -71,8 +71,8 @@ export default class WindowManager {
         options: Electron.BrowserWindowConstructorOptions,
     ): BrowserWindow {
 
-        const isDevPlan = !app.isPackaged
-        // const isDevPlan = true
+        const isDevMode = true
+        // const isDevMode = true
 
         const win = new BrowserWindow({
             autoHideMenuBar: true,
@@ -80,19 +80,19 @@ export default class WindowManager {
             ...options,
             webPreferences: {
                 preload,
-                devTools: isDevPlan,
+                devTools: isDevMode,
                 ...options.webPreferences,
-                ...(isDevPlan ? {} : { devTools: false }),
+                ...(isDevMode ? {} : { devTools: false }),
             },
         });
 
         win.webContents.on('before-input-event', (event, input) => {
-            if (input.control && input.shift && input.key.toLowerCase() === 'i' && isDevPlan) {
+            if (input.control && input.shift && input.key.toLowerCase() === 'i' && isDevMode) {
                 win.webContents.toggleDevTools();
                 event.preventDefault();
             }
 
-            if (input.control && input.shift && input.key.toLowerCase() === 'r' && isDevPlan) {
+            if (input.control && input.shift && input.key.toLowerCase() === 'r' && isDevMode) {
                 win.webContents.reload();
                 event.preventDefault();
             }
