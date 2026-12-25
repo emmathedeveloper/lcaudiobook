@@ -4,7 +4,7 @@ const SplashScreen = () => {
             <div></div>
 
             <div className="flex flex-col items-center gap-4">
-                <h1>LCAudioBook</h1>
+                <h1>LC AudioBook</h1>
                 <p>The Audio Power House.</p>
             </div>
 

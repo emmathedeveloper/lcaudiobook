@@ -450,7 +450,7 @@ export default function OutputScreen() {
 
       {stageState === "standby" ? (
         <StateMessage
-          label="LCAudioBook Output"
+          label="LC AudioBook Output"
           title="Standby"
           description="Start live dubbing from the controller window to play translated output here."
         />

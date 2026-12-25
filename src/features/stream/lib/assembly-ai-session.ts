@@ -6,8 +6,21 @@ const WORKLET_SOURCE = `
 class PcmCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
+    this._targetRate = ${ASSEMBLY_AI_SAMPLE_RATE};
+    this._ratio = sampleRate / this._targetRate;
+    this._position = 0;
     this._buffer = new Int16Array(${WORKLET_CHUNK_SAMPLES});
     this._offset = 0;
+  }
+
+  _pushSample(floatSample) {
+    const sample = Math.max(-1, Math.min(1, floatSample));
+    this._buffer[this._offset++] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+    if (this._offset >= this._buffer.length) {
+      const chunk = this._buffer.slice(0);
+      this.port.postMessage(chunk.buffer, [chunk.buffer]);
+      this._offset = 0;
+    }
   }
 
   process(inputs) {
@@ -16,15 +29,21 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
       return true;
     }
     const channel = input[0];
-    for (let i = 0; i < channel.length; i += 1) {
-      const sample = Math.max(-1, Math.min(1, channel[i]));
-      this._buffer[this._offset++] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
-      if (this._offset >= this._buffer.length) {
-        const chunk = this._buffer.slice(0);
-        this.port.postMessage(chunk.buffer, [chunk.buffer]);
-        this._offset = 0;
+    if (this._ratio === 1) {
+      for (let i = 0; i < channel.length; i += 1) {
+        this._pushSample(channel[i]);
       }
+      return true;
     }
+    while (this._position < channel.length) {
+      const index = Math.floor(this._position);
+      const frac = this._position - index;
+      const s0 = channel[index];
+      const s1 = index + 1 < channel.length ? channel[index + 1] : s0;
+      this._pushSample(s0 + (s1 - s0) * frac);
+      this._position += this._ratio;
+    }
+    this._position -= channel.length;
     return true;
   }
 }
@@ -76,6 +95,13 @@ export class AssemblyAiSession {
     }
 
     const audioCtx = new AudioContext({ sampleRate: ASSEMBLY_AI_SAMPLE_RATE });
+    if (audioCtx.sampleRate !== ASSEMBLY_AI_SAMPLE_RATE) {
+      console.info(
+        `[live-stream] AudioContext running at ${audioCtx.sampleRate} Hz; resampling to ${ASSEMBLY_AI_SAMPLE_RATE} Hz for External STT.`,
+      );
+    } else {
+      console.info(`[live-stream] AudioContext running at ${audioCtx.sampleRate} Hz.`);
+    }
     const moduleUrl = URL.createObjectURL(
       new Blob([WORKLET_SOURCE], { type: "application/javascript" }),
     );

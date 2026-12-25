@@ -47,7 +47,7 @@ export const appWindowConfigs: AppWindowConfigMap = {
     },
     output: {
         options: {
-            title: "LCAudioBook Output",
+            title: "LC AudioBook Output",
             width: 1280,
             height: 720,
             minWidth: 640,
