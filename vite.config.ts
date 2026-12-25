@@ -26,7 +26,12 @@ export default defineConfig({
         // Shortcut of `build.lib.entry`.
         entry: 'electron/main.ts',
         vite: {
-          resolve: { alias }
+          resolve: { alias },
+          build: {
+            rollupOptions: {
+              external: ['assemblyai', 'ws', 'bufferutil', 'utf-8-validate'],
+            },
+          },
         }
       },
       preload: {
