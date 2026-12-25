@@ -10,19 +10,19 @@ var __privateAdd = (obj, member, value) => member.has(obj) ? __typeError("Cannot
 var __privateSet = (obj, member, value, setter) => (__accessCheck(obj, member, "write to private field"), setter ? setter.call(obj, value) : member.set(obj, value), value);
 var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "access private method"), method);
 var _validator, _encryptionKey, _encryptionAlgorithm, _options, _orderedDefaults, _configFileMode, _defaultValues, _cachedStore, _isInMigration, _watchers, _knownFileData, _watchFileListener, _debouncedChangeHandler, _isClearing, _Conf_instances, writeStore_fn, getItem_fn, readStore_fn, readUserStore_fn, detachReservedKeys_fn, decryptData_fn, handleValueChange_fn, _deserialize, _serialize, validate_fn, ensureDirectory_fn, write_fn, writeFile_fn, writeInPlace_fn, watch_fn, watchFile_fn, migrate_fn, throwIfReservedKey_fn, containsReservedKey_fn, isReservedKey_fn, setBookkeeping_fn, setValue_fn, throwIfKeyCannotBeWritten_fn, readConfigFile_fn, writesJson_get, readableStore_fn, fileHolds_fn, clearStore_fn, prepareOptions_fn, setupValidator_fn, declareDefaultsPath_fn, propertiesWithOverriddenDefaults_fn, captureSchemaDefaults_fn, storeSchemaDefault_fn, applyDefaultValues_fn, fillInDefaults_fn, seedDefaultPath_fn, configureSerialization_fn, resolvePath_fn, snapshotFile_fn, restoreFile_fn, initializeStore_fn, runMigrations_fn;
-import require$$1$5, { app as app$1, BrowserWindow, ipcMain as ipcMain$1, Menu, dialog, session } from "electron";
+import require$$1$5, { app as app$1, BrowserWindow, ipcMain as ipcMain$1, Menu, dialog, safeStorage, session } from "electron";
 import { fileURLToPath } from "node:url";
 import path$n from "node:path";
 import require$$1$1 from "path";
 import require$$0$1 from "child_process";
 import require$$1$3 from "os";
-import require$$1$2 from "fs";
+import require$$1$2, { createReadStream } from "fs";
 import require$$0$2 from "util";
 import require$$0$3 from "events";
 import require$$0$4 from "http";
 import require$$1$4 from "https";
 import require$$0$5 from "constants";
-import require$$0$6 from "stream";
+import require$$0$6, { Readable } from "stream";
 import require$$5$1 from "assert";
 import require$$0$7 from "crypto";
 import require$$1$6 from "tty";
@@ -35,7 +35,9 @@ import fs$j, { existsSync, createWriteStream } from "node:fs";
 import crypto from "node:crypto";
 import os$1 from "node:os";
 import "node:events";
-import { Readable } from "node:stream";
+import { Readable as Readable$1 } from "node:stream";
+import ws$1 from "ws";
+import { WritableStream as WritableStream$1 } from "stream/web";
 import { spawn } from "node:child_process";
 import { rm, rename as rename$2 } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
@@ -257,10 +259,10 @@ function requireElectronLogPreload() {
 }
 var renderer = { exports: {} };
 var scope$2;
-var hasRequiredScope$1;
-function requireScope$1() {
-  if (hasRequiredScope$1) return scope$2;
-  hasRequiredScope$1 = 1;
+var hasRequiredScope;
+function requireScope() {
+  if (hasRequiredScope) return scope$2;
+  hasRequiredScope = 1;
   scope$2 = scopeFactory;
   function scopeFactory(logger) {
     return Object.defineProperties(scope2, {
@@ -330,7 +332,7 @@ var hasRequiredLogger;
 function requireLogger() {
   if (hasRequiredLogger) return Logger_1;
   hasRequiredLogger = 1;
-  const scopeFactory = requireScope$1();
+  const scopeFactory = requireScope();
   const Buffering = requireBuffering();
   const _Logger = class _Logger {
     constructor({
@@ -380,8 +382,8 @@ function requireLogger() {
       errorHandler == null ? void 0 : errorHandler.setOptions({ ...dependencies2, logFn: this.error });
       this.eventLogger = eventLogger;
       eventLogger == null ? void 0 : eventLogger.setOptions({ ...dependencies2, logger: this });
-      for (const [name, factory] of Object.entries(transportFactories)) {
-        this.transports[name] = factory(this, dependencies2);
+      for (const [name, factory2] of Object.entries(transportFactories)) {
+        this.transports[name] = factory2(this, dependencies2);
       }
       _Logger.instances[logId] = this;
     }
@@ -3220,7 +3222,7 @@ if (process.env.TEST_GRACEFUL_FS_GLOBAL_PATCH && !fs$h.__patched) {
 function patch$4(fs2) {
   polyfills(fs2);
   fs2.gracefulify = patch$4;
-  fs2.createReadStream = createReadStream;
+  fs2.createReadStream = createReadStream2;
   fs2.createWriteStream = createWriteStream2;
   var fs$readFile = fs2.readFile;
   fs2.readFile = readFile2;
@@ -3430,7 +3432,7 @@ function patch$4(fs2) {
       }
     });
   }
-  function createReadStream(path2, options) {
+  function createReadStream2(path2, options) {
     return new fs2.ReadStream(path2, options);
   }
   function createWriteStream2(path2, options) {
@@ -4739,7 +4741,7 @@ async function _readFile(file2, options = {}) {
   }
   return obj;
 }
-const readFile = universalify.fromPromise(_readFile);
+const readFile$1 = universalify.fromPromise(_readFile);
 function readFileSync(file2, options = {}) {
   if (typeof options === "string") {
     options = { encoding: options };
@@ -4771,7 +4773,7 @@ function writeFileSync$1(file2, obj, options = {}) {
   return fs2.writeFileSync(file2, str2, options);
 }
 var jsonfile$1 = {
-  readFile,
+  readFile: readFile$1,
   readFileSync,
   writeFile,
   writeFileSync: writeFileSync$1
@@ -15217,16 +15219,16 @@ var ReadState;
   ReadState2[ReadState2["BODY"] = 2] = "BODY";
 })(ReadState || (ReadState = {}));
 function copyData(task, out2, oldFileFd, reject, resolve2) {
-  const readStream = (0, fs_1$3.createReadStream)("", {
+  const readStream2 = (0, fs_1$3.createReadStream)("", {
     fd: oldFileFd,
     autoClose: false,
     start: task.start,
     // end is inclusive
     end: task.end - 1
   });
-  readStream.on("error", reject);
-  readStream.once("end", resolve2);
-  readStream.pipe(out2, {
+  readStream2.on("error", reject);
+  readStream2.once("end", resolve2);
+  readStream2.pipe(out2, {
     end: false
   });
 }
@@ -17322,8 +17324,8 @@ class MacUpdater extends AppUpdater_1.AppUpdater {
             resolve2([]);
           }
         });
-        const readStream = (0, fs_1.createReadStream)(downloadedFile);
-        readStream.on("error", (error2) => {
+        const readStream2 = (0, fs_1.createReadStream)(downloadedFile);
+        readStream2.on("error", (error2) => {
           try {
             response.end();
           } catch (e) {
@@ -17337,7 +17339,7 @@ class MacUpdater extends AppUpdater_1.AppUpdater {
           "Content-Type": "application/zip",
           "Content-Length": updateFileSize
         });
-        readStream.pipe(response);
+        readStream2.pipe(response);
       });
       this.debug(`Proxy server for native Squirrel.Mac is starting to listen (${logContext})`);
       this.server.listen(0, "127.0.0.1", () => {
@@ -18199,7 +18201,7 @@ function finalizeIssue(iss, ctx, config2) {
   return full;
 }
 const highSurrogate = /[\uD800-\uDBFF]/;
-function codePointLength(str2) {
+function codePointLength$1(str2) {
   const units = str2.length;
   if (!highSurrogate.test(str2))
     return units;
@@ -18943,7 +18945,7 @@ const $ZodCheckMaxLength = /* @__PURE__ */ $constructor("$ZodCheckMaxLength", (i
   inst._zod.check = (payload) => {
     const input = payload.value;
     const units = input.length;
-    const length = typeof input === "string" && units > def2.maximum ? codePointLength(input) : units;
+    const length = typeof input === "string" && units > def2.maximum ? codePointLength$1(input) : units;
     if (length <= def2.maximum)
       return;
     const origin = getLengthableOrigin(input);
@@ -18965,7 +18967,7 @@ const $ZodCheckMinLength = /* @__PURE__ */ $constructor("$ZodCheckMinLength", (i
   inst._zod.check = (payload) => {
     const input = payload.value;
     const units = input.length;
-    const length = typeof input === "string" && units >= def2.minimum && units < def2.minimum * 2 ? codePointLength(input) : units;
+    const length = typeof input === "string" && units >= def2.minimum && units < def2.minimum * 2 ? codePointLength$1(input) : units;
     if (length >= def2.minimum)
       return;
     const origin = getLengthableOrigin(input);
@@ -18987,7 +18989,7 @@ const $ZodCheckLengthEquals = /* @__PURE__ */ $constructor("$ZodCheckLengthEqual
   inst._zod.check = (payload) => {
     const input = payload.value;
     const units = input.length;
-    const length = typeof input === "string" && units >= def2.length && units <= def2.length * 2 ? codePointLength(input) : units;
+    const length = typeof input === "string" && units >= def2.length && units <= def2.length * 2 ? codePointLength$1(input) : units;
     if (length === def2.length)
       return;
     const origin = getLengthableOrigin(input);
@@ -19144,10 +19146,10 @@ class Doc {
   compile() {
     const F = Function;
     const content2 = (this == null ? void 0 : this.content) ?? [``];
-    const factory = new F(...Object.keys(this.closed), `return function (${this.args.join(", ")}) {
+    const factory2 = new F(...Object.keys(this.closed), `return function (${this.args.join(", ")}) {
 ${content2.join("\n")}
 };`);
-    return factory(...Object.values(this.closed));
+    return factory2(...Object.values(this.closed));
   }
 }
 const version = {
@@ -23407,6 +23409,7 @@ function superRefine(fn, params) {
   return /* @__PURE__ */ _superRefine(fn, params);
 }
 const STREAM_API_ORIGIN = "http://127.0.0.1:5026";
+const STT_API_ORIGIN = "http://127.0.0.1:5023";
 const sttSourceSchema = _enum$2(["local", "external"]);
 const streamInputModeSchema = _enum$2(["audio_video", "audio"]);
 const streamOutputModeSchema = _enum$2(["audio_video", "audio"]);
@@ -23491,7 +23494,7 @@ const sttModelSchema = object({
   streaming: boolean().optional(),
   multilingual: boolean().optional()
 }).passthrough();
-object({
+const sttModelsResponseSchema = object({
   backend: string().default("sherpa_onnx"),
   current: string().default(""),
   decoding: string().optional(),
@@ -23499,7 +23502,7 @@ object({
   sherpa_onnx_models: array(sttModelSchema).default([]),
   models: array(sttModelSchema).optional()
 }).passthrough();
-object({
+const sttModelSwitchResponseSchema = object({
   status: string().optional(),
   backend: string().optional(),
   model: string().optional(),
@@ -23552,7 +23555,16 @@ const LIVE_STREAM_CHANNELS = {
   openOutput: "stream:open-output",
   saveExport: "stream:save-export",
   getAssemblyAiKey: "stream:get-assemblyai-key",
-  setAssemblyAiKey: "stream:set-assemblyai-key"
+  setAssemblyAiKey: "stream:set-assemblyai-key",
+  sttGetModels: "stream:stt-get-models",
+  sttSetModel: "stream:stt-set-model",
+  externalSttStart: "stream:external-stt-start",
+  externalSttAudio: "stream:external-stt-audio",
+  externalSttPause: "stream:external-stt-pause",
+  externalSttResume: "stream:external-stt-resume",
+  externalSttFinish: "stream:external-stt-finish",
+  externalSttAbort: "stream:external-stt-abort",
+  externalSttError: "stream:external-stt-error"
 };
 const disallowedKeys = /* @__PURE__ */ new Set([
   "__proto__",
@@ -24025,14 +24037,14 @@ const Temp = {
     }
   },
   truncate: (filePath) => {
-    const basename = path$n.basename(filePath);
-    if (basename.length <= LIMIT_BASENAME_LENGTH)
+    const basename2 = path$n.basename(filePath);
+    if (basename2.length <= LIMIT_BASENAME_LENGTH)
       return filePath;
-    const truncable = /^(\.?)(.*?)((?:\.[^.]+)?(?:\.tmp-\d{10}[a-f0-9]{6})?)$/.exec(basename);
+    const truncable = /^(\.?)(.*?)((?:\.[^.]+)?(?:\.tmp-\d{10}[a-f0-9]{6})?)$/.exec(basename2);
     if (!truncable)
       return filePath;
-    const truncationLength = basename.length - LIMIT_BASENAME_LENGTH;
-    return `${filePath.slice(0, -basename.length)}${truncable[1]}${truncable[2].slice(0, -truncationLength)}${truncable[3]}`;
+    const truncationLength = basename2.length - LIMIT_BASENAME_LENGTH;
+    return `${filePath.slice(0, -basename2.length)}${truncable[1]}${truncable[2].slice(0, -truncationLength)}${truncable[3]}`;
   }
 };
 whenExit(Temp.purgeSyncAll);
@@ -24119,1034 +24131,1016 @@ var boolSchema$1 = {};
 var errors$1 = {};
 var codegen$1 = {};
 var code$3 = {};
-var hasRequiredCode;
-function requireCode() {
-  if (hasRequiredCode) return code$3;
-  hasRequiredCode = 1;
-  (function(exports) {
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.regexpCode = exports.getEsmExportName = exports.getProperty = exports.safeStringify = exports.stringify = exports.strConcat = exports.addCodeArg = exports.str = exports._ = exports.nil = exports._Code = exports.Name = exports.IDENTIFIER = exports._CodeOrName = void 0;
-    class _CodeOrName {
+(function(exports) {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.regexpCode = exports.getEsmExportName = exports.getProperty = exports.safeStringify = exports.stringify = exports.strConcat = exports.addCodeArg = exports.str = exports._ = exports.nil = exports._Code = exports.Name = exports.IDENTIFIER = exports._CodeOrName = void 0;
+  class _CodeOrName {
+  }
+  exports._CodeOrName = _CodeOrName;
+  exports.IDENTIFIER = /^[a-z$_][a-z$_0-9]*$/i;
+  class Name extends _CodeOrName {
+    constructor(s) {
+      super();
+      if (!exports.IDENTIFIER.test(s))
+        throw new Error("CodeGen: name must be a valid identifier");
+      this.str = s;
     }
-    exports._CodeOrName = _CodeOrName;
-    exports.IDENTIFIER = /^[a-z$_][a-z$_0-9]*$/i;
-    class Name extends _CodeOrName {
-      constructor(s) {
-        super();
-        if (!exports.IDENTIFIER.test(s))
-          throw new Error("CodeGen: name must be a valid identifier");
-        this.str = s;
-      }
-      toString() {
-        return this.str;
-      }
-      emptyStr() {
+    toString() {
+      return this.str;
+    }
+    emptyStr() {
+      return false;
+    }
+    get names() {
+      return { [this.str]: 1 };
+    }
+  }
+  exports.Name = Name;
+  class _Code extends _CodeOrName {
+    constructor(code2) {
+      super();
+      this._items = typeof code2 === "string" ? [code2] : code2;
+    }
+    toString() {
+      return this.str;
+    }
+    emptyStr() {
+      if (this._items.length > 1)
         return false;
-      }
-      get names() {
-        return { [this.str]: 1 };
-      }
+      const item = this._items[0];
+      return item === "" || item === '""';
     }
-    exports.Name = Name;
-    class _Code extends _CodeOrName {
-      constructor(code2) {
-        super();
-        this._items = typeof code2 === "string" ? [code2] : code2;
-      }
-      toString() {
-        return this.str;
-      }
-      emptyStr() {
-        if (this._items.length > 1)
-          return false;
-        const item = this._items[0];
-        return item === "" || item === '""';
-      }
-      get str() {
-        var _a2;
-        return (_a2 = this._str) !== null && _a2 !== void 0 ? _a2 : this._str = this._items.reduce((s, c) => `${s}${c}`, "");
-      }
-      get names() {
-        var _a2;
-        return (_a2 = this._names) !== null && _a2 !== void 0 ? _a2 : this._names = this._items.reduce((names2, c) => {
-          if (c instanceof Name)
-            names2[c.str] = (names2[c.str] || 0) + 1;
-          return names2;
-        }, {});
-      }
+    get str() {
+      var _a2;
+      return (_a2 = this._str) !== null && _a2 !== void 0 ? _a2 : this._str = this._items.reduce((s, c) => `${s}${c}`, "");
     }
-    exports._Code = _Code;
-    exports.nil = new _Code("");
-    function _(strs, ...args) {
-      const code2 = [strs[0]];
-      let i = 0;
-      while (i < args.length) {
-        addCodeArg(code2, args[i]);
-        code2.push(strs[++i]);
-      }
-      return new _Code(code2);
+    get names() {
+      var _a2;
+      return (_a2 = this._names) !== null && _a2 !== void 0 ? _a2 : this._names = this._items.reduce((names2, c) => {
+        if (c instanceof Name)
+          names2[c.str] = (names2[c.str] || 0) + 1;
+        return names2;
+      }, {});
     }
-    exports._ = _;
-    const plus = new _Code("+");
-    function str2(strs, ...args) {
-      const expr = [safeStringify(strs[0])];
-      let i = 0;
-      while (i < args.length) {
-        expr.push(plus);
-        addCodeArg(expr, args[i]);
-        expr.push(plus, safeStringify(strs[++i]));
-      }
-      optimize(expr);
-      return new _Code(expr);
+  }
+  exports._Code = _Code;
+  exports.nil = new _Code("");
+  function _(strs, ...args) {
+    const code2 = [strs[0]];
+    let i = 0;
+    while (i < args.length) {
+      addCodeArg(code2, args[i]);
+      code2.push(strs[++i]);
     }
-    exports.str = str2;
-    function addCodeArg(code2, arg) {
-      if (arg instanceof _Code)
-        code2.push(...arg._items);
-      else if (arg instanceof Name)
-        code2.push(arg);
-      else
-        code2.push(interpolate(arg));
+    return new _Code(code2);
+  }
+  exports._ = _;
+  const plus = new _Code("+");
+  function str2(strs, ...args) {
+    const expr = [safeStringify(strs[0])];
+    let i = 0;
+    while (i < args.length) {
+      expr.push(plus);
+      addCodeArg(expr, args[i]);
+      expr.push(plus, safeStringify(strs[++i]));
     }
-    exports.addCodeArg = addCodeArg;
-    function optimize(expr) {
-      let i = 1;
-      while (i < expr.length - 1) {
-        if (expr[i] === plus) {
-          const res = mergeExprItems(expr[i - 1], expr[i + 1]);
-          if (res !== void 0) {
-            expr.splice(i - 1, 3, res);
-            continue;
-          }
-          expr[i++] = "+";
+    optimize(expr);
+    return new _Code(expr);
+  }
+  exports.str = str2;
+  function addCodeArg(code2, arg) {
+    if (arg instanceof _Code)
+      code2.push(...arg._items);
+    else if (arg instanceof Name)
+      code2.push(arg);
+    else
+      code2.push(interpolate(arg));
+  }
+  exports.addCodeArg = addCodeArg;
+  function optimize(expr) {
+    let i = 1;
+    while (i < expr.length - 1) {
+      if (expr[i] === plus) {
+        const res = mergeExprItems(expr[i - 1], expr[i + 1]);
+        if (res !== void 0) {
+          expr.splice(i - 1, 3, res);
+          continue;
         }
-        i++;
+        expr[i++] = "+";
       }
+      i++;
     }
-    function mergeExprItems(a, b) {
-      if (b === '""')
-        return a;
-      if (a === '""')
-        return b;
-      if (typeof a == "string") {
-        if (b instanceof Name || a[a.length - 1] !== '"')
-          return;
-        if (typeof b != "string")
-          return `${a.slice(0, -1)}${b}"`;
-        if (b[0] === '"')
-          return a.slice(0, -1) + b.slice(1);
+  }
+  function mergeExprItems(a, b) {
+    if (b === '""')
+      return a;
+    if (a === '""')
+      return b;
+    if (typeof a == "string") {
+      if (b instanceof Name || a[a.length - 1] !== '"')
         return;
-      }
-      if (typeof b == "string" && b[0] === '"' && !(a instanceof Name))
-        return `"${a}${b.slice(1)}`;
+      if (typeof b != "string")
+        return `${a.slice(0, -1)}${b}"`;
+      if (b[0] === '"')
+        return a.slice(0, -1) + b.slice(1);
       return;
     }
-    function strConcat(c1, c2) {
-      return c2.emptyStr() ? c1 : c1.emptyStr() ? c2 : str2`${c1}${c2}`;
+    if (typeof b == "string" && b[0] === '"' && !(a instanceof Name))
+      return `"${a}${b.slice(1)}`;
+    return;
+  }
+  function strConcat(c1, c2) {
+    return c2.emptyStr() ? c1 : c1.emptyStr() ? c2 : str2`${c1}${c2}`;
+  }
+  exports.strConcat = strConcat;
+  function interpolate(x) {
+    return typeof x == "number" || typeof x == "boolean" || x === null ? x : safeStringify(Array.isArray(x) ? x.join(",") : x);
+  }
+  function stringify2(x) {
+    return new _Code(safeStringify(x));
+  }
+  exports.stringify = stringify2;
+  function safeStringify(x) {
+    return JSON.stringify(x).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  }
+  exports.safeStringify = safeStringify;
+  function getProperty(key) {
+    return typeof key == "string" && exports.IDENTIFIER.test(key) ? new _Code(`.${key}`) : _`[${key}]`;
+  }
+  exports.getProperty = getProperty;
+  function getEsmExportName(key) {
+    if (typeof key == "string" && exports.IDENTIFIER.test(key)) {
+      return new _Code(`${key}`);
     }
-    exports.strConcat = strConcat;
-    function interpolate(x) {
-      return typeof x == "number" || typeof x == "boolean" || x === null ? x : safeStringify(Array.isArray(x) ? x.join(",") : x);
-    }
-    function stringify2(x) {
-      return new _Code(safeStringify(x));
-    }
-    exports.stringify = stringify2;
-    function safeStringify(x) {
-      return JSON.stringify(x).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-    }
-    exports.safeStringify = safeStringify;
-    function getProperty(key) {
-      return typeof key == "string" && exports.IDENTIFIER.test(key) ? new _Code(`.${key}`) : _`[${key}]`;
-    }
-    exports.getProperty = getProperty;
-    function getEsmExportName(key) {
-      if (typeof key == "string" && exports.IDENTIFIER.test(key)) {
-        return new _Code(`${key}`);
-      }
-      throw new Error(`CodeGen: invalid export name: ${key}, use explicit $id name mapping`);
-    }
-    exports.getEsmExportName = getEsmExportName;
-    function regexpCode(rx) {
-      return new _Code(rx.toString());
-    }
-    exports.regexpCode = regexpCode;
-  })(code$3);
-  return code$3;
-}
+    throw new Error(`CodeGen: invalid export name: ${key}, use explicit $id name mapping`);
+  }
+  exports.getEsmExportName = getEsmExportName;
+  function regexpCode(rx) {
+    return new _Code(rx.toString());
+  }
+  exports.regexpCode = regexpCode;
+})(code$3);
 var scope$1 = {};
-var hasRequiredScope;
-function requireScope() {
-  if (hasRequiredScope) return scope$1;
-  hasRequiredScope = 1;
-  (function(exports) {
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.ValueScope = exports.ValueScopeName = exports.Scope = exports.varKinds = exports.UsedValueState = void 0;
-    const code_12 = requireCode();
-    class ValueError extends Error {
-      constructor(name) {
-        super(`CodeGen: "code" for ${name} not defined`);
-        this.value = name.value;
-      }
+(function(exports) {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.ValueScope = exports.ValueScopeName = exports.Scope = exports.varKinds = exports.UsedValueState = void 0;
+  const code_12 = code$3;
+  class ValueError extends Error {
+    constructor(name) {
+      super(`CodeGen: "code" for ${name} not defined`);
+      this.value = name.value;
     }
-    var UsedValueState;
-    (function(UsedValueState2) {
-      UsedValueState2[UsedValueState2["Started"] = 0] = "Started";
-      UsedValueState2[UsedValueState2["Completed"] = 1] = "Completed";
-    })(UsedValueState || (exports.UsedValueState = UsedValueState = {}));
-    exports.varKinds = {
-      const: new code_12.Name("const"),
-      let: new code_12.Name("let"),
-      var: new code_12.Name("var")
-    };
-    class Scope {
-      constructor({ prefixes, parent } = {}) {
-        this._names = {};
-        this._prefixes = prefixes;
-        this._parent = parent;
-      }
-      toName(nameOrPrefix) {
-        return nameOrPrefix instanceof code_12.Name ? nameOrPrefix : this.name(nameOrPrefix);
-      }
-      name(prefix) {
-        return new code_12.Name(this._newName(prefix));
-      }
-      _newName(prefix) {
-        const ng = this._names[prefix] || this._nameGroup(prefix);
-        return `${prefix}${ng.index++}`;
-      }
-      _nameGroup(prefix) {
-        var _a2, _b;
-        if (((_b = (_a2 = this._parent) === null || _a2 === void 0 ? void 0 : _a2._prefixes) === null || _b === void 0 ? void 0 : _b.has(prefix)) || this._prefixes && !this._prefixes.has(prefix)) {
-          throw new Error(`CodeGen: prefix "${prefix}" is not allowed in this scope`);
-        }
-        return this._names[prefix] = { prefix, index: 0 };
-      }
+  }
+  var UsedValueState;
+  (function(UsedValueState2) {
+    UsedValueState2[UsedValueState2["Started"] = 0] = "Started";
+    UsedValueState2[UsedValueState2["Completed"] = 1] = "Completed";
+  })(UsedValueState || (exports.UsedValueState = UsedValueState = {}));
+  exports.varKinds = {
+    const: new code_12.Name("const"),
+    let: new code_12.Name("let"),
+    var: new code_12.Name("var")
+  };
+  class Scope {
+    constructor({ prefixes, parent } = {}) {
+      this._names = {};
+      this._prefixes = prefixes;
+      this._parent = parent;
     }
-    exports.Scope = Scope;
-    class ValueScopeName extends code_12.Name {
-      constructor(prefix, nameStr) {
-        super(nameStr);
-        this.prefix = prefix;
-      }
-      setValue(value, { property, itemIndex }) {
-        this.value = value;
-        this.scopePath = (0, code_12._)`.${new code_12.Name(property)}[${itemIndex}]`;
-      }
+    toName(nameOrPrefix) {
+      return nameOrPrefix instanceof code_12.Name ? nameOrPrefix : this.name(nameOrPrefix);
     }
-    exports.ValueScopeName = ValueScopeName;
-    const line = (0, code_12._)`\n`;
-    class ValueScope extends Scope {
-      constructor(opts) {
-        super(opts);
-        this._values = {};
-        this._scope = opts.scope;
-        this.opts = { ...opts, _n: opts.lines ? line : code_12.nil };
+    name(prefix) {
+      return new code_12.Name(this._newName(prefix));
+    }
+    _newName(prefix) {
+      const ng = this._names[prefix] || this._nameGroup(prefix);
+      return `${prefix}${ng.index++}`;
+    }
+    _nameGroup(prefix) {
+      var _a2, _b;
+      if (((_b = (_a2 = this._parent) === null || _a2 === void 0 ? void 0 : _a2._prefixes) === null || _b === void 0 ? void 0 : _b.has(prefix)) || this._prefixes && !this._prefixes.has(prefix)) {
+        throw new Error(`CodeGen: prefix "${prefix}" is not allowed in this scope`);
       }
-      get() {
-        return this._scope;
+      return this._names[prefix] = { prefix, index: 0 };
+    }
+  }
+  exports.Scope = Scope;
+  class ValueScopeName extends code_12.Name {
+    constructor(prefix, nameStr) {
+      super(nameStr);
+      this.prefix = prefix;
+    }
+    setValue(value, { property, itemIndex }) {
+      this.value = value;
+      this.scopePath = (0, code_12._)`.${new code_12.Name(property)}[${itemIndex}]`;
+    }
+  }
+  exports.ValueScopeName = ValueScopeName;
+  const line = (0, code_12._)`\n`;
+  class ValueScope extends Scope {
+    constructor(opts) {
+      super(opts);
+      this._values = {};
+      this._scope = opts.scope;
+      this.opts = { ...opts, _n: opts.lines ? line : code_12.nil };
+    }
+    get() {
+      return this._scope;
+    }
+    name(prefix) {
+      return new ValueScopeName(prefix, this._newName(prefix));
+    }
+    value(nameOrPrefix, value) {
+      var _a2;
+      if (value.ref === void 0)
+        throw new Error("CodeGen: ref must be passed in value");
+      const name = this.toName(nameOrPrefix);
+      const { prefix } = name;
+      const valueKey = (_a2 = value.key) !== null && _a2 !== void 0 ? _a2 : value.ref;
+      let vs = this._values[prefix];
+      if (vs) {
+        const _name = vs.get(valueKey);
+        if (_name)
+          return _name;
+      } else {
+        vs = this._values[prefix] = /* @__PURE__ */ new Map();
       }
-      name(prefix) {
-        return new ValueScopeName(prefix, this._newName(prefix));
-      }
-      value(nameOrPrefix, value) {
-        var _a2;
-        if (value.ref === void 0)
-          throw new Error("CodeGen: ref must be passed in value");
-        const name = this.toName(nameOrPrefix);
-        const { prefix } = name;
-        const valueKey = (_a2 = value.key) !== null && _a2 !== void 0 ? _a2 : value.ref;
-        let vs = this._values[prefix];
-        if (vs) {
-          const _name = vs.get(valueKey);
-          if (_name)
-            return _name;
-        } else {
-          vs = this._values[prefix] = /* @__PURE__ */ new Map();
-        }
-        vs.set(valueKey, name);
-        const s = this._scope[prefix] || (this._scope[prefix] = []);
-        const itemIndex = s.length;
-        s[itemIndex] = value.ref;
-        name.setValue(value, { property: prefix, itemIndex });
-        return name;
-      }
-      getValue(prefix, keyOrRef) {
-        const vs = this._values[prefix];
+      vs.set(valueKey, name);
+      const s = this._scope[prefix] || (this._scope[prefix] = []);
+      const itemIndex = s.length;
+      s[itemIndex] = value.ref;
+      name.setValue(value, { property: prefix, itemIndex });
+      return name;
+    }
+    getValue(prefix, keyOrRef) {
+      const vs = this._values[prefix];
+      if (!vs)
+        return;
+      return vs.get(keyOrRef);
+    }
+    scopeRefs(scopeName, values = this._values) {
+      return this._reduceValues(values, (name) => {
+        if (name.scopePath === void 0)
+          throw new Error(`CodeGen: name "${name}" has no value`);
+        return (0, code_12._)`${scopeName}${name.scopePath}`;
+      });
+    }
+    scopeCode(values = this._values, usedValues, getCode) {
+      return this._reduceValues(values, (name) => {
+        if (name.value === void 0)
+          throw new Error(`CodeGen: name "${name}" has no value`);
+        return name.value.code;
+      }, usedValues, getCode);
+    }
+    _reduceValues(values, valueCode, usedValues = {}, getCode) {
+      let code2 = code_12.nil;
+      for (const prefix in values) {
+        const vs = values[prefix];
         if (!vs)
-          return;
-        return vs.get(keyOrRef);
-      }
-      scopeRefs(scopeName, values = this._values) {
-        return this._reduceValues(values, (name) => {
-          if (name.scopePath === void 0)
-            throw new Error(`CodeGen: name "${name}" has no value`);
-          return (0, code_12._)`${scopeName}${name.scopePath}`;
+          continue;
+        const nameSet = usedValues[prefix] = usedValues[prefix] || /* @__PURE__ */ new Map();
+        vs.forEach((name) => {
+          if (nameSet.has(name))
+            return;
+          nameSet.set(name, UsedValueState.Started);
+          let c = valueCode(name);
+          if (c) {
+            const def2 = this.opts.es5 ? exports.varKinds.var : exports.varKinds.const;
+            code2 = (0, code_12._)`${code2}${def2} ${name} = ${c};${this.opts._n}`;
+          } else if (c = getCode === null || getCode === void 0 ? void 0 : getCode(name)) {
+            code2 = (0, code_12._)`${code2}${c}${this.opts._n}`;
+          } else {
+            throw new ValueError(name);
+          }
+          nameSet.set(name, UsedValueState.Completed);
         });
       }
-      scopeCode(values = this._values, usedValues, getCode) {
-        return this._reduceValues(values, (name) => {
-          if (name.value === void 0)
-            throw new Error(`CodeGen: name "${name}" has no value`);
-          return name.value.code;
-        }, usedValues, getCode);
-      }
-      _reduceValues(values, valueCode, usedValues = {}, getCode) {
-        let code2 = code_12.nil;
-        for (const prefix in values) {
-          const vs = values[prefix];
-          if (!vs)
-            continue;
-          const nameSet = usedValues[prefix] = usedValues[prefix] || /* @__PURE__ */ new Map();
-          vs.forEach((name) => {
-            if (nameSet.has(name))
-              return;
-            nameSet.set(name, UsedValueState.Started);
-            let c = valueCode(name);
-            if (c) {
-              const def2 = this.opts.es5 ? exports.varKinds.var : exports.varKinds.const;
-              code2 = (0, code_12._)`${code2}${def2} ${name} = ${c};${this.opts._n}`;
-            } else if (c = getCode === null || getCode === void 0 ? void 0 : getCode(name)) {
-              code2 = (0, code_12._)`${code2}${c}${this.opts._n}`;
-            } else {
-              throw new ValueError(name);
-            }
-            nameSet.set(name, UsedValueState.Completed);
-          });
-        }
-        return code2;
-      }
+      return code2;
     }
-    exports.ValueScope = ValueScope;
-  })(scope$1);
-  return scope$1;
-}
-var hasRequiredCodegen;
-function requireCodegen() {
-  if (hasRequiredCodegen) return codegen$1;
-  hasRequiredCodegen = 1;
-  (function(exports) {
-    Object.defineProperty(exports, "__esModule", { value: true });
-    exports.or = exports.and = exports.not = exports.CodeGen = exports.operators = exports.varKinds = exports.ValueScopeName = exports.ValueScope = exports.Scope = exports.Name = exports.regexpCode = exports.stringify = exports.getProperty = exports.nil = exports.strConcat = exports.str = exports._ = void 0;
-    const code_12 = requireCode();
-    const scope_1 = requireScope();
-    var code_2 = requireCode();
-    Object.defineProperty(exports, "_", { enumerable: true, get: function() {
-      return code_2._;
-    } });
-    Object.defineProperty(exports, "str", { enumerable: true, get: function() {
-      return code_2.str;
-    } });
-    Object.defineProperty(exports, "strConcat", { enumerable: true, get: function() {
-      return code_2.strConcat;
-    } });
-    Object.defineProperty(exports, "nil", { enumerable: true, get: function() {
-      return code_2.nil;
-    } });
-    Object.defineProperty(exports, "getProperty", { enumerable: true, get: function() {
-      return code_2.getProperty;
-    } });
-    Object.defineProperty(exports, "stringify", { enumerable: true, get: function() {
-      return code_2.stringify;
-    } });
-    Object.defineProperty(exports, "regexpCode", { enumerable: true, get: function() {
-      return code_2.regexpCode;
-    } });
-    Object.defineProperty(exports, "Name", { enumerable: true, get: function() {
-      return code_2.Name;
-    } });
-    var scope_2 = requireScope();
-    Object.defineProperty(exports, "Scope", { enumerable: true, get: function() {
-      return scope_2.Scope;
-    } });
-    Object.defineProperty(exports, "ValueScope", { enumerable: true, get: function() {
-      return scope_2.ValueScope;
-    } });
-    Object.defineProperty(exports, "ValueScopeName", { enumerable: true, get: function() {
-      return scope_2.ValueScopeName;
-    } });
-    Object.defineProperty(exports, "varKinds", { enumerable: true, get: function() {
-      return scope_2.varKinds;
-    } });
-    exports.operators = {
-      GT: new code_12._Code(">"),
-      GTE: new code_12._Code(">="),
-      LT: new code_12._Code("<"),
-      LTE: new code_12._Code("<="),
-      EQ: new code_12._Code("==="),
-      NEQ: new code_12._Code("!=="),
-      NOT: new code_12._Code("!"),
-      OR: new code_12._Code("||"),
-      AND: new code_12._Code("&&"),
-      ADD: new code_12._Code("+")
-    };
-    class Node {
-      optimizeNodes() {
-        return this;
-      }
-      optimizeNames(_names, _constants) {
-        return this;
-      }
+  }
+  exports.ValueScope = ValueScope;
+})(scope$1);
+(function(exports) {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.or = exports.and = exports.not = exports.CodeGen = exports.operators = exports.varKinds = exports.ValueScopeName = exports.ValueScope = exports.Scope = exports.Name = exports.regexpCode = exports.stringify = exports.getProperty = exports.nil = exports.strConcat = exports.str = exports._ = void 0;
+  const code_12 = code$3;
+  const scope_1 = scope$1;
+  var code_2 = code$3;
+  Object.defineProperty(exports, "_", { enumerable: true, get: function() {
+    return code_2._;
+  } });
+  Object.defineProperty(exports, "str", { enumerable: true, get: function() {
+    return code_2.str;
+  } });
+  Object.defineProperty(exports, "strConcat", { enumerable: true, get: function() {
+    return code_2.strConcat;
+  } });
+  Object.defineProperty(exports, "nil", { enumerable: true, get: function() {
+    return code_2.nil;
+  } });
+  Object.defineProperty(exports, "getProperty", { enumerable: true, get: function() {
+    return code_2.getProperty;
+  } });
+  Object.defineProperty(exports, "stringify", { enumerable: true, get: function() {
+    return code_2.stringify;
+  } });
+  Object.defineProperty(exports, "regexpCode", { enumerable: true, get: function() {
+    return code_2.regexpCode;
+  } });
+  Object.defineProperty(exports, "Name", { enumerable: true, get: function() {
+    return code_2.Name;
+  } });
+  var scope_2 = scope$1;
+  Object.defineProperty(exports, "Scope", { enumerable: true, get: function() {
+    return scope_2.Scope;
+  } });
+  Object.defineProperty(exports, "ValueScope", { enumerable: true, get: function() {
+    return scope_2.ValueScope;
+  } });
+  Object.defineProperty(exports, "ValueScopeName", { enumerable: true, get: function() {
+    return scope_2.ValueScopeName;
+  } });
+  Object.defineProperty(exports, "varKinds", { enumerable: true, get: function() {
+    return scope_2.varKinds;
+  } });
+  exports.operators = {
+    GT: new code_12._Code(">"),
+    GTE: new code_12._Code(">="),
+    LT: new code_12._Code("<"),
+    LTE: new code_12._Code("<="),
+    EQ: new code_12._Code("==="),
+    NEQ: new code_12._Code("!=="),
+    NOT: new code_12._Code("!"),
+    OR: new code_12._Code("||"),
+    AND: new code_12._Code("&&"),
+    ADD: new code_12._Code("+")
+  };
+  class Node {
+    optimizeNodes() {
+      return this;
     }
-    class Def extends Node {
-      constructor(varKind, name, rhs) {
-        super();
-        this.varKind = varKind;
-        this.name = name;
-        this.rhs = rhs;
-      }
-      render({ es5, _n }) {
-        const varKind = es5 ? scope_1.varKinds.var : this.varKind;
-        const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
-        return `${varKind} ${this.name}${rhs};` + _n;
-      }
-      optimizeNames(names2, constants2) {
-        if (!names2[this.name.str])
-          return;
-        if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names2, constants2);
-        return this;
-      }
-      get names() {
-        return this.rhs instanceof code_12._CodeOrName ? this.rhs.names : {};
-      }
+    optimizeNames(_names, _constants) {
+      return this;
     }
-    class Assign extends Node {
-      constructor(lhs, rhs, sideEffects) {
-        super();
-        this.lhs = lhs;
-        this.rhs = rhs;
-        this.sideEffects = sideEffects;
-      }
-      render({ _n }) {
-        return `${this.lhs} = ${this.rhs};` + _n;
-      }
-      optimizeNames(names2, constants2) {
-        if (this.lhs instanceof code_12.Name && !names2[this.lhs.str] && !this.sideEffects)
-          return;
+  }
+  class Def extends Node {
+    constructor(varKind, name, rhs) {
+      super();
+      this.varKind = varKind;
+      this.name = name;
+      this.rhs = rhs;
+    }
+    render({ es5, _n }) {
+      const varKind = es5 ? scope_1.varKinds.var : this.varKind;
+      const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
+      return `${varKind} ${this.name}${rhs};` + _n;
+    }
+    optimizeNames(names2, constants2) {
+      if (!names2[this.name.str])
+        return;
+      if (this.rhs)
         this.rhs = optimizeExpr(this.rhs, names2, constants2);
-        return this;
-      }
-      get names() {
-        const names2 = this.lhs instanceof code_12.Name ? {} : { ...this.lhs.names };
-        return addExprNames(names2, this.rhs);
-      }
+      return this;
     }
-    class AssignOp extends Assign {
-      constructor(lhs, op, rhs, sideEffects) {
-        super(lhs, rhs, sideEffects);
-        this.op = op;
-      }
-      render({ _n }) {
-        return `${this.lhs} ${this.op}= ${this.rhs};` + _n;
-      }
+    get names() {
+      return this.rhs instanceof code_12._CodeOrName ? this.rhs.names : {};
     }
-    class Label extends Node {
-      constructor(label) {
-        super();
-        this.label = label;
-        this.names = {};
-      }
-      render({ _n }) {
-        return `${this.label}:` + _n;
-      }
+  }
+  class Assign extends Node {
+    constructor(lhs, rhs, sideEffects) {
+      super();
+      this.lhs = lhs;
+      this.rhs = rhs;
+      this.sideEffects = sideEffects;
     }
-    class Break extends Node {
-      constructor(label) {
-        super();
-        this.label = label;
-        this.names = {};
-      }
-      render({ _n }) {
-        const label = this.label ? ` ${this.label}` : "";
-        return `break${label};` + _n;
-      }
+    render({ _n }) {
+      return `${this.lhs} = ${this.rhs};` + _n;
     }
-    class Throw extends Node {
-      constructor(error2) {
-        super();
-        this.error = error2;
-      }
-      render({ _n }) {
-        return `throw ${this.error};` + _n;
-      }
-      get names() {
-        return this.error.names;
-      }
+    optimizeNames(names2, constants2) {
+      if (this.lhs instanceof code_12.Name && !names2[this.lhs.str] && !this.sideEffects)
+        return;
+      this.rhs = optimizeExpr(this.rhs, names2, constants2);
+      return this;
     }
-    class AnyCode extends Node {
-      constructor(code2) {
-        super();
-        this.code = code2;
-      }
-      render({ _n }) {
-        return `${this.code};` + _n;
-      }
-      optimizeNodes() {
-        return `${this.code}` ? this : void 0;
-      }
-      optimizeNames(names2, constants2) {
-        this.code = optimizeExpr(this.code, names2, constants2);
-        return this;
-      }
-      get names() {
-        return this.code instanceof code_12._CodeOrName ? this.code.names : {};
-      }
+    get names() {
+      const names2 = this.lhs instanceof code_12.Name ? {} : { ...this.lhs.names };
+      return addExprNames(names2, this.rhs);
     }
-    class ParentNode extends Node {
-      constructor(nodes = []) {
-        super();
-        this.nodes = nodes;
-      }
-      render(opts) {
-        return this.nodes.reduce((code2, n) => code2 + n.render(opts), "");
-      }
-      optimizeNodes() {
-        const { nodes } = this;
-        let i = nodes.length;
-        while (i--) {
-          const n = nodes[i].optimizeNodes();
-          if (Array.isArray(n))
-            nodes.splice(i, 1, ...n);
-          else if (n)
-            nodes[i] = n;
-          else
-            nodes.splice(i, 1);
-        }
-        return nodes.length > 0 ? this : void 0;
-      }
-      optimizeNames(names2, constants2) {
-        const { nodes } = this;
-        let i = nodes.length;
-        while (i--) {
-          const n = nodes[i];
-          if (n.optimizeNames(names2, constants2))
-            continue;
-          subtractNames(names2, n.names);
+  }
+  class AssignOp extends Assign {
+    constructor(lhs, op, rhs, sideEffects) {
+      super(lhs, rhs, sideEffects);
+      this.op = op;
+    }
+    render({ _n }) {
+      return `${this.lhs} ${this.op}= ${this.rhs};` + _n;
+    }
+  }
+  class Label extends Node {
+    constructor(label) {
+      super();
+      this.label = label;
+      this.names = {};
+    }
+    render({ _n }) {
+      return `${this.label}:` + _n;
+    }
+  }
+  class Break extends Node {
+    constructor(label) {
+      super();
+      this.label = label;
+      this.names = {};
+    }
+    render({ _n }) {
+      const label = this.label ? ` ${this.label}` : "";
+      return `break${label};` + _n;
+    }
+  }
+  class Throw extends Node {
+    constructor(error2) {
+      super();
+      this.error = error2;
+    }
+    render({ _n }) {
+      return `throw ${this.error};` + _n;
+    }
+    get names() {
+      return this.error.names;
+    }
+  }
+  class AnyCode extends Node {
+    constructor(code2) {
+      super();
+      this.code = code2;
+    }
+    render({ _n }) {
+      return `${this.code};` + _n;
+    }
+    optimizeNodes() {
+      return `${this.code}` ? this : void 0;
+    }
+    optimizeNames(names2, constants2) {
+      this.code = optimizeExpr(this.code, names2, constants2);
+      return this;
+    }
+    get names() {
+      return this.code instanceof code_12._CodeOrName ? this.code.names : {};
+    }
+  }
+  class ParentNode extends Node {
+    constructor(nodes = []) {
+      super();
+      this.nodes = nodes;
+    }
+    render(opts) {
+      return this.nodes.reduce((code2, n) => code2 + n.render(opts), "");
+    }
+    optimizeNodes() {
+      const { nodes } = this;
+      let i = nodes.length;
+      while (i--) {
+        const n = nodes[i].optimizeNodes();
+        if (Array.isArray(n))
+          nodes.splice(i, 1, ...n);
+        else if (n)
+          nodes[i] = n;
+        else
           nodes.splice(i, 1);
-        }
-        return nodes.length > 0 ? this : void 0;
       }
-      get names() {
-        return this.nodes.reduce((names2, n) => addNames(names2, n.names), {});
-      }
+      return nodes.length > 0 ? this : void 0;
     }
-    class BlockNode extends ParentNode {
-      render(opts) {
-        return "{" + opts._n + super.render(opts) + "}" + opts._n;
+    optimizeNames(names2, constants2) {
+      const { nodes } = this;
+      let i = nodes.length;
+      while (i--) {
+        const n = nodes[i];
+        if (n.optimizeNames(names2, constants2))
+          continue;
+        subtractNames(names2, n.names);
+        nodes.splice(i, 1);
       }
+      return nodes.length > 0 ? this : void 0;
     }
-    class Root extends ParentNode {
+    get names() {
+      return this.nodes.reduce((names2, n) => addNames(names2, n.names), {});
     }
-    class Else extends BlockNode {
+  }
+  class BlockNode extends ParentNode {
+    render(opts) {
+      return "{" + opts._n + super.render(opts) + "}" + opts._n;
     }
-    Else.kind = "else";
-    class If extends BlockNode {
-      constructor(condition, nodes) {
-        super(nodes);
-        this.condition = condition;
-      }
-      render(opts) {
-        let code2 = `if(${this.condition})` + super.render(opts);
-        if (this.else)
-          code2 += "else " + this.else.render(opts);
-        return code2;
-      }
-      optimizeNodes() {
-        super.optimizeNodes();
-        const cond = this.condition;
-        if (cond === true)
-          return this.nodes;
-        let e = this.else;
-        if (e) {
-          const ns = e.optimizeNodes();
-          e = this.else = Array.isArray(ns) ? new Else(ns) : ns;
-        }
-        if (e) {
-          if (cond === false)
-            return e instanceof If ? e : e.nodes;
-          if (this.nodes.length)
-            return this;
-          return new If(not2(cond), e instanceof If ? [e] : e.nodes);
-        }
-        if (cond === false || !this.nodes.length)
-          return void 0;
-        return this;
-      }
-      optimizeNames(names2, constants2) {
-        var _a2;
-        this.else = (_a2 = this.else) === null || _a2 === void 0 ? void 0 : _a2.optimizeNames(names2, constants2);
-        if (!(super.optimizeNames(names2, constants2) || this.else))
-          return;
-        this.condition = optimizeExpr(this.condition, names2, constants2);
-        return this;
-      }
-      get names() {
-        const names2 = super.names;
-        addExprNames(names2, this.condition);
-        if (this.else)
-          addNames(names2, this.else.names);
-        return names2;
-      }
+  }
+  class Root extends ParentNode {
+  }
+  class Else extends BlockNode {
+  }
+  Else.kind = "else";
+  class If extends BlockNode {
+    constructor(condition, nodes) {
+      super(nodes);
+      this.condition = condition;
     }
-    If.kind = "if";
-    class For extends BlockNode {
+    render(opts) {
+      let code2 = `if(${this.condition})` + super.render(opts);
+      if (this.else)
+        code2 += "else " + this.else.render(opts);
+      return code2;
     }
-    For.kind = "for";
-    class ForLoop extends For {
-      constructor(iteration) {
-        super();
-        this.iteration = iteration;
+    optimizeNodes() {
+      super.optimizeNodes();
+      const cond = this.condition;
+      if (cond === true)
+        return this.nodes;
+      let e = this.else;
+      if (e) {
+        const ns = e.optimizeNodes();
+        e = this.else = Array.isArray(ns) ? new Else(ns) : ns;
       }
-      render(opts) {
-        return `for(${this.iteration})` + super.render(opts);
-      }
-      optimizeNames(names2, constants2) {
-        if (!super.optimizeNames(names2, constants2))
-          return;
-        this.iteration = optimizeExpr(this.iteration, names2, constants2);
-        return this;
-      }
-      get names() {
-        return addNames(super.names, this.iteration.names);
-      }
-    }
-    class ForRange extends For {
-      constructor(varKind, name, from, to) {
-        super();
-        this.varKind = varKind;
-        this.name = name;
-        this.from = from;
-        this.to = to;
-      }
-      render(opts) {
-        const varKind = opts.es5 ? scope_1.varKinds.var : this.varKind;
-        const { name, from, to } = this;
-        return `for(${varKind} ${name}=${from}; ${name}<${to}; ${name}++)` + super.render(opts);
-      }
-      get names() {
-        const names2 = addExprNames(super.names, this.from);
-        return addExprNames(names2, this.to);
-      }
-    }
-    class ForIter extends For {
-      constructor(loop, varKind, name, iterable) {
-        super();
-        this.loop = loop;
-        this.varKind = varKind;
-        this.name = name;
-        this.iterable = iterable;
-      }
-      render(opts) {
-        return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
-      }
-      optimizeNames(names2, constants2) {
-        if (!super.optimizeNames(names2, constants2))
-          return;
-        this.iterable = optimizeExpr(this.iterable, names2, constants2);
-        return this;
-      }
-      get names() {
-        return addNames(super.names, this.iterable.names);
-      }
-    }
-    class Func extends BlockNode {
-      constructor(name, args, async) {
-        super();
-        this.name = name;
-        this.args = args;
-        this.async = async;
-      }
-      render(opts) {
-        const _async = this.async ? "async " : "";
-        return `${_async}function ${this.name}(${this.args})` + super.render(opts);
-      }
-    }
-    Func.kind = "func";
-    class Return extends ParentNode {
-      render(opts) {
-        return "return " + super.render(opts);
-      }
-    }
-    Return.kind = "return";
-    class Try extends BlockNode {
-      render(opts) {
-        let code2 = "try" + super.render(opts);
-        if (this.catch)
-          code2 += this.catch.render(opts);
-        if (this.finally)
-          code2 += this.finally.render(opts);
-        return code2;
-      }
-      optimizeNodes() {
-        var _a2, _b;
-        super.optimizeNodes();
-        (_a2 = this.catch) === null || _a2 === void 0 ? void 0 : _a2.optimizeNodes();
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
-        return this;
-      }
-      optimizeNames(names2, constants2) {
-        var _a2, _b;
-        super.optimizeNames(names2, constants2);
-        (_a2 = this.catch) === null || _a2 === void 0 ? void 0 : _a2.optimizeNames(names2, constants2);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names2, constants2);
-        return this;
-      }
-      get names() {
-        const names2 = super.names;
-        if (this.catch)
-          addNames(names2, this.catch.names);
-        if (this.finally)
-          addNames(names2, this.finally.names);
-        return names2;
-      }
-    }
-    class Catch extends BlockNode {
-      constructor(error2) {
-        super();
-        this.error = error2;
-      }
-      render(opts) {
-        return `catch(${this.error})` + super.render(opts);
-      }
-    }
-    Catch.kind = "catch";
-    class Finally extends BlockNode {
-      render(opts) {
-        return "finally" + super.render(opts);
-      }
-    }
-    Finally.kind = "finally";
-    class CodeGen {
-      constructor(extScope, opts = {}) {
-        this._values = {};
-        this._blockStarts = [];
-        this._constants = {};
-        this.opts = { ...opts, _n: opts.lines ? "\n" : "" };
-        this._extScope = extScope;
-        this._scope = new scope_1.Scope({ parent: extScope });
-        this._nodes = [new Root()];
-      }
-      toString() {
-        return this._root.render(this.opts);
-      }
-      // returns unique name in the internal scope
-      name(prefix) {
-        return this._scope.name(prefix);
-      }
-      // reserves unique name in the external scope
-      scopeName(prefix) {
-        return this._extScope.name(prefix);
-      }
-      // reserves unique name in the external scope and assigns value to it
-      scopeValue(prefixOrName, value) {
-        const name = this._extScope.value(prefixOrName, value);
-        const vs = this._values[name.prefix] || (this._values[name.prefix] = /* @__PURE__ */ new Set());
-        vs.add(name);
-        return name;
-      }
-      getScopeValue(prefix, keyOrRef) {
-        return this._extScope.getValue(prefix, keyOrRef);
-      }
-      // return code that assigns values in the external scope to the names that are used internally
-      // (same names that were returned by gen.scopeName or gen.scopeValue)
-      scopeRefs(scopeName) {
-        return this._extScope.scopeRefs(scopeName, this._values);
-      }
-      scopeCode() {
-        return this._extScope.scopeCode(this._values);
-      }
-      _def(varKind, nameOrPrefix, rhs, constant) {
-        const name = this._scope.toName(nameOrPrefix);
-        if (rhs !== void 0 && constant)
-          this._constants[name.str] = rhs;
-        this._leafNode(new Def(varKind, name, rhs));
-        return name;
-      }
-      // `const` declaration (`var` in es5 mode)
-      const(nameOrPrefix, rhs, _constant) {
-        return this._def(scope_1.varKinds.const, nameOrPrefix, rhs, _constant);
-      }
-      // `let` declaration with optional assignment (`var` in es5 mode)
-      let(nameOrPrefix, rhs, _constant) {
-        return this._def(scope_1.varKinds.let, nameOrPrefix, rhs, _constant);
-      }
-      // `var` declaration with optional assignment
-      var(nameOrPrefix, rhs, _constant) {
-        return this._def(scope_1.varKinds.var, nameOrPrefix, rhs, _constant);
-      }
-      // assignment code
-      assign(lhs, rhs, sideEffects) {
-        return this._leafNode(new Assign(lhs, rhs, sideEffects));
-      }
-      // `+=` code
-      add(lhs, rhs) {
-        return this._leafNode(new AssignOp(lhs, exports.operators.ADD, rhs));
-      }
-      // appends passed SafeExpr to code or executes Block
-      code(c) {
-        if (typeof c == "function")
-          c();
-        else if (c !== code_12.nil)
-          this._leafNode(new AnyCode(c));
-        return this;
-      }
-      // returns code for object literal for the passed argument list of key-value pairs
-      object(...keyValues) {
-        const code2 = ["{"];
-        for (const [key, value] of keyValues) {
-          if (code2.length > 1)
-            code2.push(",");
-          code2.push(key);
-          if (key !== value || this.opts.es5) {
-            code2.push(":");
-            (0, code_12.addCodeArg)(code2, value);
-          }
-        }
-        code2.push("}");
-        return new code_12._Code(code2);
-      }
-      // `if` clause (or statement if `thenBody` and, optionally, `elseBody` are passed)
-      if(condition, thenBody, elseBody) {
-        this._blockNode(new If(condition));
-        if (thenBody && elseBody) {
-          this.code(thenBody).else().code(elseBody).endIf();
-        } else if (thenBody) {
-          this.code(thenBody).endIf();
-        } else if (elseBody) {
-          throw new Error('CodeGen: "else" body without "then" body');
-        }
-        return this;
-      }
-      // `else if` clause - invalid without `if` or after `else` clauses
-      elseIf(condition) {
-        return this._elseNode(new If(condition));
-      }
-      // `else` clause - only valid after `if` or `else if` clauses
-      else() {
-        return this._elseNode(new Else());
-      }
-      // end `if` statement (needed if gen.if was used only with condition)
-      endIf() {
-        return this._endBlockNode(If, Else);
-      }
-      _for(node2, forBody) {
-        this._blockNode(node2);
-        if (forBody)
-          this.code(forBody).endFor();
-        return this;
-      }
-      // a generic `for` clause (or statement if `forBody` is passed)
-      for(iteration, forBody) {
-        return this._for(new ForLoop(iteration), forBody);
-      }
-      // `for` statement for a range of values
-      forRange(nameOrPrefix, from, to, forBody, varKind = this.opts.es5 ? scope_1.varKinds.var : scope_1.varKinds.let) {
-        const name = this._scope.toName(nameOrPrefix);
-        return this._for(new ForRange(varKind, name, from, to), () => forBody(name));
-      }
-      // `for-of` statement (in es5 mode replace with a normal for loop)
-      forOf(nameOrPrefix, iterable, forBody, varKind = scope_1.varKinds.const) {
-        const name = this._scope.toName(nameOrPrefix);
-        if (this.opts.es5) {
-          const arr = iterable instanceof code_12.Name ? iterable : this.var("_arr", iterable);
-          return this.forRange("_i", 0, (0, code_12._)`${arr}.length`, (i) => {
-            this.var(name, (0, code_12._)`${arr}[${i}]`);
-            forBody(name);
-          });
-        }
-        return this._for(new ForIter("of", varKind, name, iterable), () => forBody(name));
-      }
-      // `for-in` statement.
-      // With option `ownProperties` replaced with a `for-of` loop for object keys
-      forIn(nameOrPrefix, obj, forBody, varKind = this.opts.es5 ? scope_1.varKinds.var : scope_1.varKinds.const) {
-        if (this.opts.ownProperties) {
-          return this.forOf(nameOrPrefix, (0, code_12._)`Object.keys(${obj})`, forBody);
-        }
-        const name = this._scope.toName(nameOrPrefix);
-        return this._for(new ForIter("in", varKind, name, obj), () => forBody(name));
-      }
-      // end `for` loop
-      endFor() {
-        return this._endBlockNode(For);
-      }
-      // `label` statement
-      label(label) {
-        return this._leafNode(new Label(label));
-      }
-      // `break` statement
-      break(label) {
-        return this._leafNode(new Break(label));
-      }
-      // `return` statement
-      return(value) {
-        const node2 = new Return();
-        this._blockNode(node2);
-        this.code(value);
-        if (node2.nodes.length !== 1)
-          throw new Error('CodeGen: "return" should have one node');
-        return this._endBlockNode(Return);
-      }
-      // `try` statement
-      try(tryBody, catchCode, finallyCode) {
-        if (!catchCode && !finallyCode)
-          throw new Error('CodeGen: "try" without "catch" and "finally"');
-        const node2 = new Try();
-        this._blockNode(node2);
-        this.code(tryBody);
-        if (catchCode) {
-          const error2 = this.name("e");
-          this._currNode = node2.catch = new Catch(error2);
-          catchCode(error2);
-        }
-        if (finallyCode) {
-          this._currNode = node2.finally = new Finally();
-          this.code(finallyCode);
-        }
-        return this._endBlockNode(Catch, Finally);
-      }
-      // `throw` statement
-      throw(error2) {
-        return this._leafNode(new Throw(error2));
-      }
-      // start self-balancing block
-      block(body, nodeCount) {
-        this._blockStarts.push(this._nodes.length);
-        if (body)
-          this.code(body).endBlock(nodeCount);
-        return this;
-      }
-      // end the current self-balancing block
-      endBlock(nodeCount) {
-        const len = this._blockStarts.pop();
-        if (len === void 0)
-          throw new Error("CodeGen: not in self-balancing block");
-        const toClose = this._nodes.length - len;
-        if (toClose < 0 || nodeCount !== void 0 && toClose !== nodeCount) {
-          throw new Error(`CodeGen: wrong number of nodes: ${toClose} vs ${nodeCount} expected`);
-        }
-        this._nodes.length = len;
-        return this;
-      }
-      // `function` heading (or definition if funcBody is passed)
-      func(name, args = code_12.nil, async, funcBody) {
-        this._blockNode(new Func(name, args, async));
-        if (funcBody)
-          this.code(funcBody).endFunc();
-        return this;
-      }
-      // end function definition
-      endFunc() {
-        return this._endBlockNode(Func);
-      }
-      optimize(n = 1) {
-        while (n-- > 0) {
-          this._root.optimizeNodes();
-          this._root.optimizeNames(this._root.names, this._constants);
-        }
-      }
-      _leafNode(node2) {
-        this._currNode.nodes.push(node2);
-        return this;
-      }
-      _blockNode(node2) {
-        this._currNode.nodes.push(node2);
-        this._nodes.push(node2);
-      }
-      _endBlockNode(N1, N2) {
-        const n = this._currNode;
-        if (n instanceof N1 || N2 && n instanceof N2) {
-          this._nodes.pop();
+      if (e) {
+        if (cond === false)
+          return e instanceof If ? e : e.nodes;
+        if (this.nodes.length)
           return this;
-        }
-        throw new Error(`CodeGen: not in block "${N2 ? `${N1.kind}/${N2.kind}` : N1.kind}"`);
+        return new If(not2(cond), e instanceof If ? [e] : e.nodes);
       }
-      _elseNode(node2) {
-        const n = this._currNode;
-        if (!(n instanceof If)) {
-          throw new Error('CodeGen: "else" without "if"');
-        }
-        this._currNode = n.else = node2;
-        return this;
-      }
-      get _root() {
-        return this._nodes[0];
-      }
-      get _currNode() {
-        const ns = this._nodes;
-        return ns[ns.length - 1];
-      }
-      set _currNode(node2) {
-        const ns = this._nodes;
-        ns[ns.length - 1] = node2;
-      }
+      if (cond === false || !this.nodes.length)
+        return void 0;
+      return this;
     }
-    exports.CodeGen = CodeGen;
-    function addNames(names2, from) {
-      for (const n in from)
-        names2[n] = (names2[n] || 0) + (from[n] || 0);
+    optimizeNames(names2, constants2) {
+      var _a2;
+      this.else = (_a2 = this.else) === null || _a2 === void 0 ? void 0 : _a2.optimizeNames(names2, constants2);
+      if (!(super.optimizeNames(names2, constants2) || this.else))
+        return;
+      this.condition = optimizeExpr(this.condition, names2, constants2);
+      return this;
+    }
+    get names() {
+      const names2 = super.names;
+      addExprNames(names2, this.condition);
+      if (this.else)
+        addNames(names2, this.else.names);
       return names2;
     }
-    function addExprNames(names2, from) {
-      return from instanceof code_12._CodeOrName ? addNames(names2, from.names) : names2;
+  }
+  If.kind = "if";
+  class For extends BlockNode {
+  }
+  For.kind = "for";
+  class ForLoop extends For {
+    constructor(iteration) {
+      super();
+      this.iteration = iteration;
     }
-    function optimizeExpr(expr, names2, constants2) {
-      if (expr instanceof code_12.Name)
-        return replaceName(expr);
-      if (!canOptimize(expr))
-        return expr;
-      return new code_12._Code(expr._items.reduce((items2, c) => {
-        if (c instanceof code_12.Name)
-          c = replaceName(c);
-        if (c instanceof code_12._Code)
-          items2.push(...c._items);
-        else
-          items2.push(c);
-        return items2;
-      }, []));
-      function replaceName(n) {
-        const c = constants2[n.str];
-        if (c === void 0 || names2[n.str] !== 1)
-          return n;
-        delete names2[n.str];
-        return c;
+    render(opts) {
+      return `for(${this.iteration})` + super.render(opts);
+    }
+    optimizeNames(names2, constants2) {
+      if (!super.optimizeNames(names2, constants2))
+        return;
+      this.iteration = optimizeExpr(this.iteration, names2, constants2);
+      return this;
+    }
+    get names() {
+      return addNames(super.names, this.iteration.names);
+    }
+  }
+  class ForRange extends For {
+    constructor(varKind, name, from, to) {
+      super();
+      this.varKind = varKind;
+      this.name = name;
+      this.from = from;
+      this.to = to;
+    }
+    render(opts) {
+      const varKind = opts.es5 ? scope_1.varKinds.var : this.varKind;
+      const { name, from, to } = this;
+      return `for(${varKind} ${name}=${from}; ${name}<${to}; ${name}++)` + super.render(opts);
+    }
+    get names() {
+      const names2 = addExprNames(super.names, this.from);
+      return addExprNames(names2, this.to);
+    }
+  }
+  class ForIter extends For {
+    constructor(loop, varKind, name, iterable) {
+      super();
+      this.loop = loop;
+      this.varKind = varKind;
+      this.name = name;
+      this.iterable = iterable;
+    }
+    render(opts) {
+      return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
+    }
+    optimizeNames(names2, constants2) {
+      if (!super.optimizeNames(names2, constants2))
+        return;
+      this.iterable = optimizeExpr(this.iterable, names2, constants2);
+      return this;
+    }
+    get names() {
+      return addNames(super.names, this.iterable.names);
+    }
+  }
+  class Func extends BlockNode {
+    constructor(name, args, async) {
+      super();
+      this.name = name;
+      this.args = args;
+      this.async = async;
+    }
+    render(opts) {
+      const _async = this.async ? "async " : "";
+      return `${_async}function ${this.name}(${this.args})` + super.render(opts);
+    }
+  }
+  Func.kind = "func";
+  class Return extends ParentNode {
+    render(opts) {
+      return "return " + super.render(opts);
+    }
+  }
+  Return.kind = "return";
+  class Try extends BlockNode {
+    render(opts) {
+      let code2 = "try" + super.render(opts);
+      if (this.catch)
+        code2 += this.catch.render(opts);
+      if (this.finally)
+        code2 += this.finally.render(opts);
+      return code2;
+    }
+    optimizeNodes() {
+      var _a2, _b;
+      super.optimizeNodes();
+      (_a2 = this.catch) === null || _a2 === void 0 ? void 0 : _a2.optimizeNodes();
+      (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
+      return this;
+    }
+    optimizeNames(names2, constants2) {
+      var _a2, _b;
+      super.optimizeNames(names2, constants2);
+      (_a2 = this.catch) === null || _a2 === void 0 ? void 0 : _a2.optimizeNames(names2, constants2);
+      (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names2, constants2);
+      return this;
+    }
+    get names() {
+      const names2 = super.names;
+      if (this.catch)
+        addNames(names2, this.catch.names);
+      if (this.finally)
+        addNames(names2, this.finally.names);
+      return names2;
+    }
+  }
+  class Catch extends BlockNode {
+    constructor(error2) {
+      super();
+      this.error = error2;
+    }
+    render(opts) {
+      return `catch(${this.error})` + super.render(opts);
+    }
+  }
+  Catch.kind = "catch";
+  class Finally extends BlockNode {
+    render(opts) {
+      return "finally" + super.render(opts);
+    }
+  }
+  Finally.kind = "finally";
+  class CodeGen {
+    constructor(extScope, opts = {}) {
+      this._values = {};
+      this._blockStarts = [];
+      this._constants = {};
+      this.opts = { ...opts, _n: opts.lines ? "\n" : "" };
+      this._extScope = extScope;
+      this._scope = new scope_1.Scope({ parent: extScope });
+      this._nodes = [new Root()];
+    }
+    toString() {
+      return this._root.render(this.opts);
+    }
+    // returns unique name in the internal scope
+    name(prefix) {
+      return this._scope.name(prefix);
+    }
+    // reserves unique name in the external scope
+    scopeName(prefix) {
+      return this._extScope.name(prefix);
+    }
+    // reserves unique name in the external scope and assigns value to it
+    scopeValue(prefixOrName, value) {
+      const name = this._extScope.value(prefixOrName, value);
+      const vs = this._values[name.prefix] || (this._values[name.prefix] = /* @__PURE__ */ new Set());
+      vs.add(name);
+      return name;
+    }
+    getScopeValue(prefix, keyOrRef) {
+      return this._extScope.getValue(prefix, keyOrRef);
+    }
+    // return code that assigns values in the external scope to the names that are used internally
+    // (same names that were returned by gen.scopeName or gen.scopeValue)
+    scopeRefs(scopeName) {
+      return this._extScope.scopeRefs(scopeName, this._values);
+    }
+    scopeCode() {
+      return this._extScope.scopeCode(this._values);
+    }
+    _def(varKind, nameOrPrefix, rhs, constant) {
+      const name = this._scope.toName(nameOrPrefix);
+      if (rhs !== void 0 && constant)
+        this._constants[name.str] = rhs;
+      this._leafNode(new Def(varKind, name, rhs));
+      return name;
+    }
+    // `const` declaration (`var` in es5 mode)
+    const(nameOrPrefix, rhs, _constant) {
+      return this._def(scope_1.varKinds.const, nameOrPrefix, rhs, _constant);
+    }
+    // `let` declaration with optional assignment (`var` in es5 mode)
+    let(nameOrPrefix, rhs, _constant) {
+      return this._def(scope_1.varKinds.let, nameOrPrefix, rhs, _constant);
+    }
+    // `var` declaration with optional assignment
+    var(nameOrPrefix, rhs, _constant) {
+      return this._def(scope_1.varKinds.var, nameOrPrefix, rhs, _constant);
+    }
+    // assignment code
+    assign(lhs, rhs, sideEffects) {
+      return this._leafNode(new Assign(lhs, rhs, sideEffects));
+    }
+    // `+=` code
+    add(lhs, rhs) {
+      return this._leafNode(new AssignOp(lhs, exports.operators.ADD, rhs));
+    }
+    // appends passed SafeExpr to code or executes Block
+    code(c) {
+      if (typeof c == "function")
+        c();
+      else if (c !== code_12.nil)
+        this._leafNode(new AnyCode(c));
+      return this;
+    }
+    // returns code for object literal for the passed argument list of key-value pairs
+    object(...keyValues) {
+      const code2 = ["{"];
+      for (const [key, value] of keyValues) {
+        if (code2.length > 1)
+          code2.push(",");
+        code2.push(key);
+        if (key !== value || this.opts.es5) {
+          code2.push(":");
+          (0, code_12.addCodeArg)(code2, value);
+        }
       }
-      function canOptimize(e) {
-        return e instanceof code_12._Code && e._items.some((c) => c instanceof code_12.Name && names2[c.str] === 1 && constants2[c.str] !== void 0);
+      code2.push("}");
+      return new code_12._Code(code2);
+    }
+    // `if` clause (or statement if `thenBody` and, optionally, `elseBody` are passed)
+    if(condition, thenBody, elseBody) {
+      this._blockNode(new If(condition));
+      if (thenBody && elseBody) {
+        this.code(thenBody).else().code(elseBody).endIf();
+      } else if (thenBody) {
+        this.code(thenBody).endIf();
+      } else if (elseBody) {
+        throw new Error('CodeGen: "else" body without "then" body');
+      }
+      return this;
+    }
+    // `else if` clause - invalid without `if` or after `else` clauses
+    elseIf(condition) {
+      return this._elseNode(new If(condition));
+    }
+    // `else` clause - only valid after `if` or `else if` clauses
+    else() {
+      return this._elseNode(new Else());
+    }
+    // end `if` statement (needed if gen.if was used only with condition)
+    endIf() {
+      return this._endBlockNode(If, Else);
+    }
+    _for(node2, forBody) {
+      this._blockNode(node2);
+      if (forBody)
+        this.code(forBody).endFor();
+      return this;
+    }
+    // a generic `for` clause (or statement if `forBody` is passed)
+    for(iteration, forBody) {
+      return this._for(new ForLoop(iteration), forBody);
+    }
+    // `for` statement for a range of values
+    forRange(nameOrPrefix, from, to, forBody, varKind = this.opts.es5 ? scope_1.varKinds.var : scope_1.varKinds.let) {
+      const name = this._scope.toName(nameOrPrefix);
+      return this._for(new ForRange(varKind, name, from, to), () => forBody(name));
+    }
+    // `for-of` statement (in es5 mode replace with a normal for loop)
+    forOf(nameOrPrefix, iterable, forBody, varKind = scope_1.varKinds.const) {
+      const name = this._scope.toName(nameOrPrefix);
+      if (this.opts.es5) {
+        const arr = iterable instanceof code_12.Name ? iterable : this.var("_arr", iterable);
+        return this.forRange("_i", 0, (0, code_12._)`${arr}.length`, (i) => {
+          this.var(name, (0, code_12._)`${arr}[${i}]`);
+          forBody(name);
+        });
+      }
+      return this._for(new ForIter("of", varKind, name, iterable), () => forBody(name));
+    }
+    // `for-in` statement.
+    // With option `ownProperties` replaced with a `for-of` loop for object keys
+    forIn(nameOrPrefix, obj, forBody, varKind = this.opts.es5 ? scope_1.varKinds.var : scope_1.varKinds.const) {
+      if (this.opts.ownProperties) {
+        return this.forOf(nameOrPrefix, (0, code_12._)`Object.keys(${obj})`, forBody);
+      }
+      const name = this._scope.toName(nameOrPrefix);
+      return this._for(new ForIter("in", varKind, name, obj), () => forBody(name));
+    }
+    // end `for` loop
+    endFor() {
+      return this._endBlockNode(For);
+    }
+    // `label` statement
+    label(label) {
+      return this._leafNode(new Label(label));
+    }
+    // `break` statement
+    break(label) {
+      return this._leafNode(new Break(label));
+    }
+    // `return` statement
+    return(value) {
+      const node2 = new Return();
+      this._blockNode(node2);
+      this.code(value);
+      if (node2.nodes.length !== 1)
+        throw new Error('CodeGen: "return" should have one node');
+      return this._endBlockNode(Return);
+    }
+    // `try` statement
+    try(tryBody, catchCode, finallyCode) {
+      if (!catchCode && !finallyCode)
+        throw new Error('CodeGen: "try" without "catch" and "finally"');
+      const node2 = new Try();
+      this._blockNode(node2);
+      this.code(tryBody);
+      if (catchCode) {
+        const error2 = this.name("e");
+        this._currNode = node2.catch = new Catch(error2);
+        catchCode(error2);
+      }
+      if (finallyCode) {
+        this._currNode = node2.finally = new Finally();
+        this.code(finallyCode);
+      }
+      return this._endBlockNode(Catch, Finally);
+    }
+    // `throw` statement
+    throw(error2) {
+      return this._leafNode(new Throw(error2));
+    }
+    // start self-balancing block
+    block(body, nodeCount) {
+      this._blockStarts.push(this._nodes.length);
+      if (body)
+        this.code(body).endBlock(nodeCount);
+      return this;
+    }
+    // end the current self-balancing block
+    endBlock(nodeCount) {
+      const len = this._blockStarts.pop();
+      if (len === void 0)
+        throw new Error("CodeGen: not in self-balancing block");
+      const toClose = this._nodes.length - len;
+      if (toClose < 0 || nodeCount !== void 0 && toClose !== nodeCount) {
+        throw new Error(`CodeGen: wrong number of nodes: ${toClose} vs ${nodeCount} expected`);
+      }
+      this._nodes.length = len;
+      return this;
+    }
+    // `function` heading (or definition if funcBody is passed)
+    func(name, args = code_12.nil, async, funcBody) {
+      this._blockNode(new Func(name, args, async));
+      if (funcBody)
+        this.code(funcBody).endFunc();
+      return this;
+    }
+    // end function definition
+    endFunc() {
+      return this._endBlockNode(Func);
+    }
+    optimize(n = 1) {
+      while (n-- > 0) {
+        this._root.optimizeNodes();
+        this._root.optimizeNames(this._root.names, this._constants);
       }
     }
-    function subtractNames(names2, from) {
-      for (const n in from)
-        names2[n] = (names2[n] || 0) - (from[n] || 0);
+    _leafNode(node2) {
+      this._currNode.nodes.push(node2);
+      return this;
     }
-    function not2(x) {
-      return typeof x == "boolean" || typeof x == "number" || x === null ? !x : (0, code_12._)`!${par(x)}`;
+    _blockNode(node2) {
+      this._currNode.nodes.push(node2);
+      this._nodes.push(node2);
     }
-    exports.not = not2;
-    const andCode = mappend(exports.operators.AND);
-    function and(...args) {
-      return args.reduce(andCode);
+    _endBlockNode(N1, N2) {
+      const n = this._currNode;
+      if (n instanceof N1 || N2 && n instanceof N2) {
+        this._nodes.pop();
+        return this;
+      }
+      throw new Error(`CodeGen: not in block "${N2 ? `${N1.kind}/${N2.kind}` : N1.kind}"`);
     }
-    exports.and = and;
-    const orCode = mappend(exports.operators.OR);
-    function or(...args) {
-      return args.reduce(orCode);
+    _elseNode(node2) {
+      const n = this._currNode;
+      if (!(n instanceof If)) {
+        throw new Error('CodeGen: "else" without "if"');
+      }
+      this._currNode = n.else = node2;
+      return this;
     }
-    exports.or = or;
-    function mappend(op) {
-      return (x, y) => x === code_12.nil ? y : y === code_12.nil ? x : (0, code_12._)`${par(x)} ${op} ${par(y)}`;
+    get _root() {
+      return this._nodes[0];
     }
-    function par(x) {
-      return x instanceof code_12.Name ? x : (0, code_12._)`(${x})`;
+    get _currNode() {
+      const ns = this._nodes;
+      return ns[ns.length - 1];
     }
-  })(codegen$1);
-  return codegen$1;
-}
+    set _currNode(node2) {
+      const ns = this._nodes;
+      ns[ns.length - 1] = node2;
+    }
+  }
+  exports.CodeGen = CodeGen;
+  function addNames(names2, from) {
+    for (const n in from)
+      names2[n] = (names2[n] || 0) + (from[n] || 0);
+    return names2;
+  }
+  function addExprNames(names2, from) {
+    return from instanceof code_12._CodeOrName ? addNames(names2, from.names) : names2;
+  }
+  function optimizeExpr(expr, names2, constants2) {
+    if (expr instanceof code_12.Name)
+      return replaceName(expr);
+    if (!canOptimize(expr))
+      return expr;
+    return new code_12._Code(expr._items.reduce((items2, c) => {
+      if (c instanceof code_12.Name)
+        c = replaceName(c);
+      if (c instanceof code_12._Code)
+        items2.push(...c._items);
+      else
+        items2.push(c);
+      return items2;
+    }, []));
+    function replaceName(n) {
+      const c = constants2[n.str];
+      if (c === void 0 || names2[n.str] !== 1)
+        return n;
+      delete names2[n.str];
+      return c;
+    }
+    function canOptimize(e) {
+      return e instanceof code_12._Code && e._items.some((c) => c instanceof code_12.Name && names2[c.str] === 1 && constants2[c.str] !== void 0);
+    }
+  }
+  function subtractNames(names2, from) {
+    for (const n in from)
+      names2[n] = (names2[n] || 0) - (from[n] || 0);
+  }
+  function not2(x) {
+    return typeof x == "boolean" || typeof x == "number" || x === null ? !x : (0, code_12._)`!${par(x)}`;
+  }
+  exports.not = not2;
+  const andCode = mappend(exports.operators.AND);
+  function and(...args) {
+    return args.reduce(andCode);
+  }
+  exports.and = and;
+  const orCode = mappend(exports.operators.OR);
+  function or(...args) {
+    return args.reduce(orCode);
+  }
+  exports.or = or;
+  function mappend(op) {
+    return (x, y) => x === code_12.nil ? y : y === code_12.nil ? x : (0, code_12._)`${par(x)} ${op} ${par(y)}`;
+  }
+  function par(x) {
+    return x instanceof code_12.Name ? x : (0, code_12._)`(${x})`;
+  }
+})(codegen$1);
 var util$1 = {};
 Object.defineProperty(util$1, "__esModule", { value: true });
 util$1.checkStrictMode = util$1.getErrorPath = util$1.Type = util$1.useFunc = util$1.setEvaluated = util$1.evaluatedPropsToName = util$1.mergeEvaluated = util$1.eachItem = util$1.unescapeJsonPointer = util$1.escapeJsonPointer = util$1.escapeFragment = util$1.unescapeFragment = util$1.schemaRefOrVal = util$1.schemaHasRulesButRef = util$1.schemaHasRules = util$1.checkUnknownRules = util$1.alwaysValidSchema = util$1.toHash = void 0;
-const codegen_1$13 = requireCodegen();
-const code_1$l = requireCode();
+const codegen_1$13 = codegen$1;
+const code_1$l = code$3;
 function toHash$1(arr) {
   const hash = {};
   for (const item of arr)
@@ -25305,7 +25299,7 @@ function checkStrictMode$1(it, msg, mode = it.opts.strictSchema) {
 util$1.checkStrictMode = checkStrictMode$1;
 var names$3 = {};
 Object.defineProperty(names$3, "__esModule", { value: true });
-const codegen_1$12 = requireCodegen();
+const codegen_1$12 = codegen$1;
 const names$2 = {
   // validation function arguments
   data: new codegen_1$12.Name("data"),
@@ -25339,7 +25333,7 @@ names$3.default = names$2;
 (function(exports) {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.extendErrors = exports.resetErrorsCount = exports.reportExtraError = exports.reportError = exports.keyword$DataError = exports.keywordError = void 0;
-  const codegen_12 = requireCodegen();
+  const codegen_12 = codegen$1;
   const util_12 = util$1;
   const names_12 = names$3;
   exports.keywordError = {
@@ -25456,7 +25450,7 @@ names$3.default = names$2;
 Object.defineProperty(boolSchema$1, "__esModule", { value: true });
 boolSchema$1.boolOrEmptySchema = boolSchema$1.topBoolOrEmptySchema = void 0;
 const errors_1$7 = errors$1;
-const codegen_1$11 = requireCodegen();
+const codegen_1$11 = codegen$1;
 const names_1$g = names$3;
 const boolError$1 = {
   message: "boolean schema is false"
@@ -25545,7 +25539,7 @@ dataType$1.reportTypeError = dataType$1.checkDataTypes = dataType$1.checkDataTyp
 const rules_1$1 = rules$1;
 const applicability_1$3 = applicability$1;
 const errors_1$6 = errors$1;
-const codegen_1$10 = requireCodegen();
+const codegen_1$10 = codegen$1;
 const util_1$X = util$1;
 var DataType$1;
 (function(DataType2) {
@@ -25720,7 +25714,7 @@ function getTypeErrorContext$1(it) {
 var defaults$1 = {};
 Object.defineProperty(defaults$1, "__esModule", { value: true });
 defaults$1.assignDefaults = void 0;
-const codegen_1$$ = requireCodegen();
+const codegen_1$$ = codegen$1;
 const util_1$W = util$1;
 function assignDefaults$1(it, ty) {
   const { properties: properties2, items: items2 } = it.schema;
@@ -25752,7 +25746,7 @@ var keyword$1 = {};
 var code$2 = {};
 Object.defineProperty(code$2, "__esModule", { value: true });
 code$2.validateUnion = code$2.validateArray = code$2.usePattern = code$2.callValidateCode = code$2.schemaProperties = code$2.allSchemaProperties = code$2.noPropertyInData = code$2.propertyInData = code$2.isOwnProperty = code$2.hasPropFunc = code$2.reportMissingProp = code$2.checkMissingProp = code$2.checkReportMissingProp = void 0;
-const codegen_1$_ = requireCodegen();
+const codegen_1$_ = codegen$1;
 const util_1$V = util$1;
 const names_1$f = names$3;
 const util_2$3 = util$1;
@@ -25878,7 +25872,7 @@ function validateUnion$1(cxt) {
 code$2.validateUnion = validateUnion$1;
 Object.defineProperty(keyword$1, "__esModule", { value: true });
 keyword$1.validateKeywordUsage = keyword$1.validSchemaType = keyword$1.funcKeywordCode = keyword$1.macroKeywordCode = void 0;
-const codegen_1$Z = requireCodegen();
+const codegen_1$Z = codegen$1;
 const names_1$e = names$3;
 const code_1$k = code$2;
 const errors_1$5 = errors$1;
@@ -25990,7 +25984,7 @@ keyword$1.validateKeywordUsage = validateKeywordUsage$1;
 var subschema$1 = {};
 Object.defineProperty(subschema$1, "__esModule", { value: true });
 subschema$1.extendSubschemaMode = subschema$1.extendSubschemaData = subschema$1.getSubschema = void 0;
-const codegen_1$Y = requireCodegen();
+const codegen_1$Y = codegen$1;
 const util_1$U = util$1;
 function getSubschema$1(it, { keyword: keyword2, schemaProp, schema: schema2, schemaPath, errSchemaPath, topSchemaRef }) {
   if (keyword2 !== void 0 && schema2 !== void 0) {
@@ -26334,7 +26328,7 @@ const dataType_2$1 = dataType$1;
 const defaults_1$1 = defaults$1;
 const keyword_1$1 = keyword$1;
 const subschema_1$1 = subschema$1;
-const codegen_1$X = requireCodegen();
+const codegen_1$X = codegen$1;
 const names_1$d = names$3;
 const resolve_1$5 = resolve$4;
 const util_1$S = util$1;
@@ -26480,9 +26474,9 @@ function commentKeyword$1({ gen, schemaEnv, schema: schema2, errSchemaPath, opts
   }
 }
 function returnResults$1(it) {
-  const { gen, schemaEnv, validateName, ValidationError: ValidationError2, opts } = it;
+  const { gen, schemaEnv, validateName, ValidationError: ValidationError3, opts } = it;
   if (schemaEnv.$async) {
-    gen.if((0, codegen_1$X._)`${names_1$d.default.errors} === 0`, () => gen.return(names_1$d.default.data), () => gen.throw((0, codegen_1$X._)`new ${ValidationError2}(${names_1$d.default.vErrors})`));
+    gen.if((0, codegen_1$X._)`${names_1$d.default.errors} === 0`, () => gen.return(names_1$d.default.data), () => gen.throw((0, codegen_1$X._)`new ${ValidationError3}(${names_1$d.default.vErrors})`));
   } else {
     gen.assign((0, codegen_1$X._)`${validateName}.errors`, names_1$d.default.vErrors);
     if (opts.unevaluated)
@@ -26826,21 +26820,15 @@ function getData$1($data, { dataLevel, dataNames, dataPathArr }) {
 }
 validate$1.getData = getData$1;
 var validation_error$1 = {};
-var hasRequiredValidation_error;
-function requireValidation_error() {
-  if (hasRequiredValidation_error) return validation_error$1;
-  hasRequiredValidation_error = 1;
-  Object.defineProperty(validation_error$1, "__esModule", { value: true });
-  class ValidationError2 extends Error {
-    constructor(errors2) {
-      super("validation failed");
-      this.errors = errors2;
-      this.ajv = this.validation = true;
-    }
+Object.defineProperty(validation_error$1, "__esModule", { value: true });
+let ValidationError$1 = class ValidationError extends Error {
+  constructor(errors2) {
+    super("validation failed");
+    this.errors = errors2;
+    this.ajv = this.validation = true;
   }
-  validation_error$1.default = ValidationError2;
-  return validation_error$1;
-}
+};
+validation_error$1.default = ValidationError$1;
 var ref_error$1 = {};
 Object.defineProperty(ref_error$1, "__esModule", { value: true });
 const resolve_1$4 = resolve$4;
@@ -26855,8 +26843,8 @@ ref_error$1.default = MissingRefError$1;
 var compile$1 = {};
 Object.defineProperty(compile$1, "__esModule", { value: true });
 compile$1.resolveSchema = compile$1.getCompilingSchema = compile$1.resolveRef = compile$1.compileSchema = compile$1.SchemaEnv = void 0;
-const codegen_1$W = requireCodegen();
-const validation_error_1$1 = requireValidation_error();
+const codegen_1$W = codegen$1;
+const validation_error_1$1 = validation_error$1;
 const names_1$c = names$3;
 const resolve_1$3 = resolve$4;
 const util_1$R = util$1;
@@ -28205,7 +28193,7 @@ uri$3.default = uri$2;
   Object.defineProperty(exports, "KeywordCxt", { enumerable: true, get: function() {
     return validate_12.KeywordCxt;
   } });
-  var codegen_12 = requireCodegen();
+  var codegen_12 = codegen$1;
   Object.defineProperty(exports, "_", { enumerable: true, get: function() {
     return codegen_12._;
   } });
@@ -28224,11 +28212,11 @@ uri$3.default = uri$2;
   Object.defineProperty(exports, "CodeGen", { enumerable: true, get: function() {
     return codegen_12.CodeGen;
   } });
-  const validation_error_12 = requireValidation_error();
+  const validation_error_12 = validation_error$1;
   const ref_error_12 = ref_error$1;
   const rules_12 = rules$1;
   const compile_12 = compile$1;
-  const codegen_2 = requireCodegen();
+  const codegen_2 = codegen$1;
   const resolve_12 = resolve$4;
   const dataType_12 = dataType$1;
   const util_12 = util$1;
@@ -28820,7 +28808,7 @@ Object.defineProperty(ref$1, "__esModule", { value: true });
 ref$1.callRef = ref$1.getValidate = void 0;
 const ref_error_1$3 = ref_error$1;
 const code_1$j = code$2;
-const codegen_1$V = requireCodegen();
+const codegen_1$V = codegen$1;
 const names_1$b = names$3;
 const compile_1$4 = compile$1;
 const util_1$Q = util$1;
@@ -28948,7 +28936,7 @@ core$5.default = core$4;
 var validation$4 = {};
 var limitNumber$1 = {};
 Object.defineProperty(limitNumber$1, "__esModule", { value: true });
-const codegen_1$U = requireCodegen();
+const codegen_1$U = codegen$1;
 const ops$1 = codegen_1$U.operators;
 const KWDs$1 = {
   maximum: { okStr: "<=", ok: ops$1.LTE, fail: ops$1.GT },
@@ -28974,7 +28962,7 @@ const def$10 = {
 limitNumber$1.default = def$10;
 var multipleOf$1 = {};
 Object.defineProperty(multipleOf$1, "__esModule", { value: true });
-const codegen_1$T = requireCodegen();
+const codegen_1$T = codegen$1;
 const error$C = {
   message: ({ schemaCode }) => (0, codegen_1$T.str)`must be multiple of ${schemaCode}`,
   params: ({ schemaCode }) => (0, codegen_1$T._)`{multipleOf: ${schemaCode}}`
@@ -29016,7 +29004,7 @@ function ucs2length$2(str2) {
 ucs2length$3.default = ucs2length$2;
 ucs2length$2.code = 'require("ajv/dist/runtime/ucs2length").default';
 Object.defineProperty(limitLength$1, "__esModule", { value: true });
-const codegen_1$S = requireCodegen();
+const codegen_1$S = codegen$1;
 const util_1$P = util$1;
 const ucs2length_1$1 = ucs2length$3;
 const error$B = {
@@ -29044,7 +29032,7 @@ var pattern$1 = {};
 Object.defineProperty(pattern$1, "__esModule", { value: true });
 const code_1$i = code$2;
 const util_1$O = util$1;
-const codegen_1$R = requireCodegen();
+const codegen_1$R = codegen$1;
 const error$A = {
   message: ({ schemaCode }) => (0, codegen_1$R.str)`must match pattern "${schemaCode}"`,
   params: ({ schemaCode }) => (0, codegen_1$R._)`{pattern: ${schemaCode}}`
@@ -29073,7 +29061,7 @@ const def$Z = {
 pattern$1.default = def$Z;
 var limitProperties$1 = {};
 Object.defineProperty(limitProperties$1, "__esModule", { value: true });
-const codegen_1$Q = requireCodegen();
+const codegen_1$Q = codegen$1;
 const error$z = {
   message({ keyword: keyword2, schemaCode }) {
     const comp = keyword2 === "maxProperties" ? "more" : "fewer";
@@ -29097,7 +29085,7 @@ limitProperties$1.default = def$Y;
 var required$2 = {};
 Object.defineProperty(required$2, "__esModule", { value: true });
 const code_1$h = code$2;
-const codegen_1$P = requireCodegen();
+const codegen_1$P = codegen$1;
 const util_1$N = util$1;
 const error$y = {
   message: ({ params: { missingProperty } }) => (0, codegen_1$P.str)`must have required property '${missingProperty}'`,
@@ -29172,7 +29160,7 @@ const def$X = {
 required$2.default = def$X;
 var limitItems$1 = {};
 Object.defineProperty(limitItems$1, "__esModule", { value: true });
-const codegen_1$O = requireCodegen();
+const codegen_1$O = codegen$1;
 const error$x = {
   message({ keyword: keyword2, schemaCode }) {
     const comp = keyword2 === "maxItems" ? "more" : "fewer";
@@ -29201,7 +29189,7 @@ equal$3.code = 'require("ajv/dist/runtime/equal").default';
 equal$4.default = equal$3;
 Object.defineProperty(uniqueItems$1, "__esModule", { value: true });
 const dataType_1$2 = dataType$1;
-const codegen_1$N = requireCodegen();
+const codegen_1$N = codegen$1;
 const util_1$M = util$1;
 const equal_1$5 = equal$4;
 const error$w = {
@@ -29261,7 +29249,7 @@ const def$V = {
 uniqueItems$1.default = def$V;
 var _const$1 = {};
 Object.defineProperty(_const$1, "__esModule", { value: true });
-const codegen_1$M = requireCodegen();
+const codegen_1$M = codegen$1;
 const util_1$L = util$1;
 const equal_1$4 = equal$4;
 const error$v = {
@@ -29284,7 +29272,7 @@ const def$U = {
 _const$1.default = def$U;
 var _enum$1 = {};
 Object.defineProperty(_enum$1, "__esModule", { value: true });
-const codegen_1$L = requireCodegen();
+const codegen_1$L = codegen$1;
 const util_1$K = util$1;
 const equal_1$3 = equal$4;
 const error$u = {
@@ -29360,7 +29348,7 @@ var applicator$2 = {};
 var additionalItems$1 = {};
 Object.defineProperty(additionalItems$1, "__esModule", { value: true });
 additionalItems$1.validateAdditionalItems = void 0;
-const codegen_1$K = requireCodegen();
+const codegen_1$K = codegen$1;
 const util_1$J = util$1;
 const error$t = {
   message: ({ params: { len } }) => (0, codegen_1$K.str)`must NOT have more than ${len} items`,
@@ -29408,7 +29396,7 @@ var prefixItems$1 = {};
 var items$1 = {};
 Object.defineProperty(items$1, "__esModule", { value: true });
 items$1.validateTuple = void 0;
-const codegen_1$J = requireCodegen();
+const codegen_1$J = codegen$1;
 const util_1$I = util$1;
 const code_1$g = code$2;
 const def$R = {
@@ -29468,7 +29456,7 @@ const def$Q = {
 prefixItems$1.default = def$Q;
 var items2020$1 = {};
 Object.defineProperty(items2020$1, "__esModule", { value: true });
-const codegen_1$I = requireCodegen();
+const codegen_1$I = codegen$1;
 const util_1$H = util$1;
 const code_1$f = code$2;
 const additionalItems_1$3 = additionalItems$1;
@@ -29497,7 +29485,7 @@ const def$P = {
 items2020$1.default = def$P;
 var contains$1 = {};
 Object.defineProperty(contains$1, "__esModule", { value: true });
-const codegen_1$H = requireCodegen();
+const codegen_1$H = codegen$1;
 const util_1$G = util$1;
 const error$r = {
   message: ({ params: { min, max } }) => max === void 0 ? (0, codegen_1$H.str)`must contain at least ${min} valid item(s)` : (0, codegen_1$H.str)`must contain at least ${min} and no more than ${max} valid item(s)`,
@@ -29587,7 +29575,7 @@ var dependencies$1 = {};
 (function(exports) {
   Object.defineProperty(exports, "__esModule", { value: true });
   exports.validateSchemaDeps = exports.validatePropertyDeps = exports.error = void 0;
-  const codegen_12 = requireCodegen();
+  const codegen_12 = codegen$1;
   const util_12 = util$1;
   const code_12 = code$2;
   exports.error = {
@@ -29675,7 +29663,7 @@ var dependencies$1 = {};
 })(dependencies$1);
 var propertyNames$1 = {};
 Object.defineProperty(propertyNames$1, "__esModule", { value: true });
-const codegen_1$G = requireCodegen();
+const codegen_1$G = codegen$1;
 const util_1$F = util$1;
 const error$q = {
   message: "property name must be valid",
@@ -29713,7 +29701,7 @@ propertyNames$1.default = def$N;
 var additionalProperties$2 = {};
 Object.defineProperty(additionalProperties$2, "__esModule", { value: true });
 const code_1$e = code$2;
-const codegen_1$F = requireCodegen();
+const codegen_1$F = codegen$1;
 const names_1$a = names$3;
 const util_1$E = util$1;
 const error$p = {
@@ -29865,7 +29853,7 @@ properties$b.default = def$L;
 var patternProperties$1 = {};
 Object.defineProperty(patternProperties$1, "__esModule", { value: true });
 const code_1$c = code$2;
-const codegen_1$E = requireCodegen();
+const codegen_1$E = codegen$1;
 const util_1$C = util$1;
 const util_2$2 = util$1;
 const def$K = {
@@ -29968,7 +29956,7 @@ const def$I = {
 anyOf$1.default = def$I;
 var oneOf$1 = {};
 Object.defineProperty(oneOf$1, "__esModule", { value: true });
-const codegen_1$D = requireCodegen();
+const codegen_1$D = codegen$1;
 const util_1$A = util$1;
 const error$o = {
   message: "must match exactly one schema in oneOf",
@@ -30041,7 +30029,7 @@ const def$G = {
 allOf$2.default = def$G;
 var _if$1 = {};
 Object.defineProperty(_if$1, "__esModule", { value: true });
-const codegen_1$C = requireCodegen();
+const codegen_1$C = codegen$1;
 const util_1$y = util$1;
 const error$n = {
   message: ({ params }) => (0, codegen_1$C.str)`must match "${params.ifClause}" schema`,
@@ -30159,7 +30147,7 @@ var dynamic$1 = {};
 var dynamicAnchor$1 = {};
 Object.defineProperty(dynamicAnchor$1, "__esModule", { value: true });
 dynamicAnchor$1.dynamicAnchor = void 0;
-const codegen_1$B = requireCodegen();
+const codegen_1$B = codegen$1;
 const names_1$9 = names$3;
 const compile_1$3 = compile$1;
 const ref_1$2 = ref$1;
@@ -30188,7 +30176,7 @@ dynamicAnchor$1.default = def$D;
 var dynamicRef$1 = {};
 Object.defineProperty(dynamicRef$1, "__esModule", { value: true });
 dynamicRef$1.dynamicRef = void 0;
-const codegen_1$A = requireCodegen();
+const codegen_1$A = codegen$1;
 const names_1$8 = names$3;
 const ref_1$1 = ref$1;
 const def$C = {
@@ -30301,7 +30289,7 @@ next$1.default = next;
 var unevaluated$2 = {};
 var unevaluatedProperties = {};
 Object.defineProperty(unevaluatedProperties, "__esModule", { value: true });
-const codegen_1$z = requireCodegen();
+const codegen_1$z = codegen$1;
 const util_1$u = util$1;
 const names_1$7 = names$3;
 const error$m = {
@@ -30361,7 +30349,7 @@ const def$w = {
 unevaluatedProperties.default = def$w;
 var unevaluatedItems = {};
 Object.defineProperty(unevaluatedItems, "__esModule", { value: true });
-const codegen_1$y = requireCodegen();
+const codegen_1$y = codegen$1;
 const util_1$t = util$1;
 const error$l = {
   message: ({ params: { len } }) => (0, codegen_1$y.str)`must NOT have more than ${len} items`,
@@ -30405,7 +30393,7 @@ unevaluated$2.default = unevaluated$1;
 var format$6 = {};
 var format$5 = {};
 Object.defineProperty(format$5, "__esModule", { value: true });
-const codegen_1$x = requireCodegen();
+const codegen_1$x = codegen$1;
 const error$k = {
   message: ({ schemaCode }) => (0, codegen_1$x.str)`must match format "${schemaCode}"`,
   params: ({ schemaCode }) => (0, codegen_1$x._)`{format: ${schemaCode}}`
@@ -30539,7 +30527,7 @@ var DiscrError$1;
   DiscrError2["Mapping"] = "mapping";
 })(DiscrError$1 || (types$1.DiscrError = DiscrError$1 = {}));
 Object.defineProperty(discriminator$1, "__esModule", { value: true });
-const codegen_1$w = requireCodegen();
+const codegen_1$w = codegen$1;
 const types_1$1 = types$1;
 const compile_1$2 = compile$1;
 const ref_error_1$2 = ref_error$1;
@@ -31223,7 +31211,7 @@ jsonSchema202012.default = addMetaSchema2020;
   Object.defineProperty(exports, "KeywordCxt", { enumerable: true, get: function() {
     return validate_12.KeywordCxt;
   } });
-  var codegen_12 = requireCodegen();
+  var codegen_12 = codegen$1;
   Object.defineProperty(exports, "_", { enumerable: true, get: function() {
     return codegen_12._;
   } });
@@ -31242,7 +31230,7 @@ jsonSchema202012.default = addMetaSchema2020;
   Object.defineProperty(exports, "CodeGen", { enumerable: true, get: function() {
     return codegen_12.CodeGen;
   } });
-  var validation_error_12 = requireValidation_error();
+  var validation_error_12 = validation_error$1;
   Object.defineProperty(exports, "ValidationError", { enumerable: true, get: function() {
     return validation_error_12.default;
   } });
@@ -33775,9 +33763,9 @@ function commentKeyword({ gen, schemaEnv, schema: schema2, errSchemaPath, opts }
   }
 }
 function returnResults(it) {
-  const { gen, schemaEnv, validateName, ValidationError: ValidationError2, opts } = it;
+  const { gen, schemaEnv, validateName, ValidationError: ValidationError3, opts } = it;
   if (schemaEnv.$async) {
-    gen.if((0, codegen_1$n._)`${names_1$3.default.errors} === 0`, () => gen.return(names_1$3.default.data), () => gen.throw((0, codegen_1$n._)`new ${ValidationError2}(${names_1$3.default.vErrors})`));
+    gen.if((0, codegen_1$n._)`${names_1$3.default.errors} === 0`, () => gen.return(names_1$3.default.data), () => gen.throw((0, codegen_1$n._)`new ${ValidationError3}(${names_1$3.default.vErrors})`));
   } else {
     gen.assign((0, codegen_1$n._)`${validateName}.errors`, names_1$3.default.vErrors);
     if (opts.unevaluated)
@@ -34122,14 +34110,14 @@ function getData($data, { dataLevel, dataNames, dataPathArr }) {
 validate.getData = getData;
 var validation_error = {};
 Object.defineProperty(validation_error, "__esModule", { value: true });
-class ValidationError extends Error {
+class ValidationError2 extends Error {
   constructor(errors2) {
     super("validation failed");
     this.errors = errors2;
     this.ajv = this.validation = true;
   }
 }
-validation_error.default = ValidationError;
+validation_error.default = ValidationError2;
 var ref_error = {};
 Object.defineProperty(ref_error, "__esModule", { value: true });
 const resolve_1$1 = resolve$1;
@@ -40090,11 +40078,11 @@ watchFile_fn = function(file2) {
     return;
   }
   const directory = path$n.dirname(file2);
-  const basename = Buffer$1.from(path$n.basename(file2));
+  const basename2 = Buffer$1.from(path$n.basename(file2));
   fs$j.mkdirSync(directory, { recursive: true });
   __privateGet(this, _watchers).set(file2, fs$j.watch(directory, { persistent: false, encoding: "buffer" }, (_eventType, filename) => {
     var _a2;
-    if (filename && !filename.equals(basename) && !isSameFile(path$n.join(directory, filename.toString("utf8")), file2)) {
+    if (filename && !filename.equals(basename2) && !isSameFile(path$n.join(directory, filename.toString("utf8")), file2)) {
       return;
     }
     (_a2 = __privateGet(this, _debouncedChangeHandler)) == null ? void 0 : _a2.call(this);
@@ -40725,9 +40713,4600 @@ class ElectronStore extends Conf {
 const storage = new ElectronStore({
   name: "grader-storage",
   defaults: {
-    assemblyAiApiKey: ""
+    assemblyAiApiKey: "",
+    assemblyAiApiKeyEncrypted: ""
   }
 });
+const defaultSyncSpeechModel = "universal-3-5-pro";
+const readFile = async (path2) => Readable.toWeb(createReadStream(path2));
+const DEFAULT_FETCH_INIT = {
+  cache: "no-store"
+};
+const buildUserAgent = (userAgent) => defaultUserAgentString + (userAgent === false ? "" : " AssemblyAI/1.0 (" + Object.entries({ ...defaultUserAgent, ...userAgent }).map(([key, item]) => item ? `${key}=${item.name}/${item.version}` : "").join(" ") + ")");
+let defaultUserAgentString = "";
+if (typeof navigator !== "undefined" && navigator.userAgent) {
+  defaultUserAgentString += navigator.userAgent;
+}
+const defaultUserAgent = {
+  sdk: { name: "JavaScript", version: "4.45.0" }
+};
+const isDeno = typeof Deno !== "undefined";
+if (typeof process !== "undefined" && !isDeno) {
+  if (process.versions.node && defaultUserAgentString.indexOf("Node") === -1) {
+    defaultUserAgent.runtime_env = {
+      name: "Node",
+      version: process.versions.node
+    };
+  }
+  if (process.versions.bun && defaultUserAgentString.indexOf("Bun") === -1) {
+    defaultUserAgent.runtime_env = {
+      name: "Bun",
+      version: process.versions.bun
+    };
+  }
+}
+if (isDeno && defaultUserAgentString.indexOf("Deno") === -1) {
+  defaultUserAgent.runtime_env = { name: "Deno", version: Deno.version.deno };
+}
+class BaseService {
+  /**
+   * Create a new service.
+   * @param params - The parameters to use for the service.
+   */
+  constructor(params) {
+    this.params = params;
+    if (params.userAgent === false) {
+      this.userAgent = void 0;
+    } else {
+      this.userAgent = buildUserAgent(params.userAgent || {});
+    }
+  }
+  async fetchResponse(input, init) {
+    init = { ...DEFAULT_FETCH_INIT, ...init };
+    let headers = {
+      Authorization: this.params.apiKey
+    };
+    if (!(init.body instanceof FormData)) {
+      headers["Content-Type"] = "application/json";
+    }
+    if (DEFAULT_FETCH_INIT == null ? void 0 : DEFAULT_FETCH_INIT.headers)
+      headers = { ...headers, ...DEFAULT_FETCH_INIT.headers };
+    if (init == null ? void 0 : init.headers)
+      headers = { ...headers, ...init.headers };
+    if (this.userAgent) {
+      headers["User-Agent"] = this.userAgent;
+    }
+    init.headers = headers;
+    if (!input.startsWith("http"))
+      input = this.params.baseUrl + input;
+    return await fetch(input, init);
+  }
+  async fetch(input, init) {
+    const response = await this.fetchResponse(input, init);
+    if (response.status >= 400) {
+      let json2;
+      const text = await response.text();
+      if (text) {
+        try {
+          json2 = JSON.parse(text);
+        } catch {
+        }
+        if (json2 == null ? void 0 : json2.error)
+          throw new Error(json2.error);
+        throw new Error(text);
+      }
+      throw new Error(`HTTP Error: ${response.status} ${response.statusText}`);
+    }
+    return response;
+  }
+  async fetchJson(input, init) {
+    const response = await this.fetch(input, init);
+    return response.json();
+  }
+}
+class SyncTranscriptError extends Error {
+  /**
+   * Create a new SyncTranscriptError.
+   * @param message - The human-readable error message.
+   * @param status - The HTTP status code of the failed request.
+   * @param errorCode - Machine-readable code — the snake_cased
+   * problem-details `title` from the server (e.g. `bad_audio`,
+   * `audio_too_large`, `capacity_exceeded`, `inference_timeout`).
+   * @param retryAfter - Seconds to wait before retrying, from the
+   * `Retry-After` header on 429/503 responses.
+   */
+  constructor(message, status, errorCode, retryAfter) {
+    super(message);
+    this.status = status;
+    this.errorCode = errorCode;
+    this.retryAfter = retryAfter;
+    this.name = "SyncTranscriptError";
+  }
+}
+function getPath(path2) {
+  if (path2.startsWith("http"))
+    return null;
+  if (path2.startsWith("https"))
+    return null;
+  if (path2.startsWith("data:"))
+    return null;
+  if (path2.startsWith("file://"))
+    return path2.substring(7);
+  if (path2.startsWith("file:"))
+    return path2.substring(5);
+  return path2;
+}
+const encoder$1 = new TextEncoder();
+function multipartBoundary() {
+  let token = "";
+  while (token.length < 32)
+    token += Math.random().toString(36).slice(2);
+  return `----assemblyai-${token.slice(0, 32)}`;
+}
+function escapeFormParam(value) {
+  return value.replace(/["\\\x00-\x1a\x1c-\x1f]/g, (char) => {
+    if (char === '"')
+      return "%22";
+    if (char === "\\")
+      return "\\\\";
+    return `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`;
+  });
+}
+function multipartHead(params) {
+  const { boundary, config: config2, filename, contentType } = params;
+  return encoder$1.encode(`--${boundary}\r
+Content-Disposition: form-data; name="config"\r
+Content-Type: application/json\r
+\r
+` + JSON.stringify(config2 ?? {}) + `\r
+--${boundary}\r
+Content-Disposition: form-data; name="audio"; filename="${escapeFormParam(filename)}"\r
+Content-Type: ${contentType}\r
+\r
+`);
+}
+function multipartClosing(boundary) {
+  return encoder$1.encode(`\r
+--${boundary}--\r
+`);
+}
+function asBytes(chunk) {
+  if (chunk instanceof Uint8Array)
+    return chunk;
+  if (chunk instanceof ArrayBuffer)
+    return new Uint8Array(chunk);
+  if (typeof chunk === "string") {
+    throw new TypeError("live audio chunks must be bytes (Uint8Array, Buffer or ArrayBuffer), not strings. Read the source in binary mode or encode the output.");
+  }
+  throw new TypeError(`live audio chunks must be bytes (Uint8Array, Buffer or ArrayBuffer), got ${describe(chunk)}`);
+}
+function describe(value) {
+  var _a2;
+  if (value === null)
+    return "null";
+  if (typeof value !== "object")
+    return typeof value;
+  return ((_a2 = value.constructor) == null ? void 0 : _a2.name) ?? "object";
+}
+function isWebReadableStream(input) {
+  return typeof (input == null ? void 0 : input.getReader) === "function";
+}
+function isIterable(input) {
+  const candidate = input;
+  return typeof (candidate == null ? void 0 : candidate[Symbol.asyncIterator]) === "function" || typeof (candidate == null ? void 0 : candidate[Symbol.iterator]) === "function";
+}
+function isAsyncIterable(input) {
+  return typeof (input == null ? void 0 : input[Symbol.asyncIterator]) === "function";
+}
+async function* liveChunks(input) {
+  if (isWebReadableStream(input)) {
+    const reader = input.getReader();
+    try {
+      for (; ; ) {
+        const { done, value } = await reader.read();
+        if (done)
+          return;
+        yield asBytes(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  } else {
+    for await (const chunk of input) {
+      yield asBytes(chunk);
+    }
+  }
+}
+function liveBody(params) {
+  const { head, chunks, closing } = params;
+  const iterator = chunks[Symbol.asyncIterator]();
+  let headSent = false;
+  let finished = false;
+  let finish = () => void 0;
+  const finishing = new Promise((resolve2) => {
+    finish = () => {
+      finished = true;
+      resolve2({ done: true, value: void 0 });
+    };
+  });
+  const body = {
+    error: void 0,
+    finish: () => finish(),
+    stream: new ReadableStream({
+      async pull(controller) {
+        var _a2;
+        if (!headSent) {
+          headSent = true;
+          controller.enqueue(head);
+          return;
+        }
+        try {
+          for (; ; ) {
+            const next2 = finished ? { done: true, value: void 0 } : await Promise.race([iterator.next(), finishing]);
+            if (next2.done) {
+              if (finished)
+                void ((_a2 = iterator.return) == null ? void 0 : _a2.call(iterator).catch(() => void 0));
+              controller.enqueue(closing);
+              controller.close();
+              return;
+            }
+            if (next2.value.byteLength > 0) {
+              controller.enqueue(next2.value);
+              return;
+            }
+          }
+        } catch (error2) {
+          body.error = error2;
+          throw error2;
+        }
+      },
+      async cancel() {
+        var _a2;
+        await ((_a2 = iterator.return) == null ? void 0 : _a2.call(iterator));
+      }
+    })
+  };
+  return body;
+}
+class ChunkQueue {
+  constructor() {
+    this.items = [];
+    this.ended = false;
+  }
+  push(chunk) {
+    var _a2;
+    this.items.push(chunk);
+    (_a2 = this.wake) == null ? void 0 : _a2.call(this);
+  }
+  end() {
+    var _a2;
+    this.ended = true;
+    (_a2 = this.wake) == null ? void 0 : _a2.call(this);
+  }
+  async *[Symbol.asyncIterator]() {
+    for (; ; ) {
+      if (this.items.length > 0) {
+        yield this.items.shift();
+        continue;
+      }
+      if (this.ended)
+        return;
+      await new Promise((resolve2) => {
+        this.wake = resolve2;
+      });
+      this.wake = void 0;
+    }
+  }
+}
+class LiveSession {
+  /**
+   * @param start - Begins the upload from the session's producer and returns
+   * the promise that carries its outcome. Supplied by the service.
+   * @internal
+   */
+  constructor(start) {
+    this.queue = new ChunkQueue();
+    this.controller = new AbortController();
+    this.isClosed = false;
+    this.isAborted = false;
+    this.isSettled = false;
+    this.outcome = start(this.queue, this.controller.signal);
+    const settled = () => {
+      this.isSettled = true;
+    };
+    this.outcome.then(settled, settled);
+  }
+  /**
+   * Whether the audio has ended, by `close()`, `result()` or `abort()`.
+   */
+  get closed() {
+    return this.isClosed;
+  }
+  /**
+   * Queue a piece of audio for upload. Never blocks, so it is safe to call
+   * from an audio library's capture callback.
+   *
+   * Once the audio has ended — by `close()`, `result()`, `abort()`, or the
+   * request settling on its own — a late write is dropped, not thrown.
+   * `write()` is meant to be called from a capture callback that the caller
+   * may not have stopped in lockstep with teardown, and throwing into that
+   * callback can take down the process; silently ignoring the trailing chunks
+   * is safer. A genuine type error is still surfaced at once, while the
+   * session is open.
+   * @param chunk - Audio bytes, in order: a `Uint8Array`, `Buffer` or
+   * `ArrayBuffer`.
+   * @throws TypeError when `chunk` is not bytes and the session is still open.
+   */
+  write(chunk) {
+    if (this.isClosed || this.isSettled)
+      return;
+    const bytes = asBytes(chunk);
+    if (bytes.byteLength > 0)
+      this.queue.push(bytes);
+  }
+  /**
+   * End the audio. The server transcribes what was sent and `result()`
+   * resolves with it. Idempotent, and never blocks.
+   */
+  close() {
+    if (this.isClosed)
+      return;
+    this.isClosed = true;
+    this.queue.end();
+  }
+  /**
+   * Wait for the result, ending the audio first if it is still open.
+   * @returns A promise that resolves to the finished response.
+   * @throws Error when the request failed — including a rejection the server
+   * sent while the upload was still in flight — or when the session was
+   * aborted.
+   */
+  async result() {
+    if (this.isAborted) {
+      throw new Error("the live session was aborted; there is no result");
+    }
+    this.close();
+    return await this.outcome;
+  }
+  /**
+   * Drop the request without a result. The connection is closed and nothing
+   * the server may still return is kept; `result()` rejects afterwards.
+   * Idempotent, and a no-op once the request has completed.
+   * @returns A promise that resolves once the request has been let go of.
+   */
+  async abort() {
+    if (this.isAborted || this.isSettled)
+      return;
+    this.isAborted = true;
+    this.isClosed = true;
+    this.queue.end();
+    this.controller.abort();
+    try {
+      await this.outcome;
+    } catch {
+    }
+  }
+  /**
+   * A `WritableStream` that feeds this session, for piping a web stream of
+   * audio into it: `source.pipeTo(session.stream())`. Closing the writable
+   * closes the session; aborting it aborts the session.
+   * @returns The writable end of the session.
+   */
+  stream() {
+    return new WritableStream({
+      write: (chunk) => this.write(chunk),
+      close: () => this.close(),
+      abort: () => this.abort()
+    });
+  }
+}
+async function errorFromResponse$1(response, factory2, label) {
+  let errorCode;
+  let message;
+  const text = await response.text();
+  try {
+    const body = JSON.parse(text);
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      if (typeof body.error_code === "string")
+        errorCode = body.error_code;
+      if (errorCode === void 0 && typeof body.title === "string") {
+        errorCode = body.title.toLowerCase().replace(/ /g, "_");
+      }
+      if (typeof body.detail === "string")
+        message = body.detail;
+      else if (typeof body.message === "string")
+        message = body.message;
+      else if (typeof body.error === "string")
+        message = body.error;
+    }
+  } catch {
+    if (text)
+      message = text;
+  }
+  if (!message) {
+    message = `${label} failed with status ${response.status}`;
+  }
+  const retryHeader = response.headers.get("retry-after");
+  const retryAfter = retryHeader && /^\d+$/.test(retryHeader) ? parseInt(retryHeader, 10) : void 0;
+  return new factory2(message, response.status, errorCode, retryAfter);
+}
+const pcmSuffixes = [".pcm", ".raw"];
+const defaultContentType = "audio/wav";
+function resolveFormat(config2, suffix, filename, contentTypes2, configName2) {
+  const wantsPcm = config2.sample_rate !== void 0 || config2.channels !== void 0;
+  const isPcm = pcmSuffixes.includes(suffix) || wantsPcm;
+  if (isPcm && (config2.sample_rate === void 0 || config2.channels === void 0)) {
+    throw new Error(`raw PCM audio requires both sample_rate and channels in ${configName2}`);
+  }
+  const contentType = isPcm ? "audio/pcm" : contentTypes2[suffix] ?? defaultContentType;
+  return {
+    filename: filename ?? (isPcm ? "audio.pcm" : "audio.wav"),
+    contentType
+  };
+}
+function deadlineSignal(timeoutMs, external) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (!external)
+    return timeout;
+  const controller = new AbortController();
+  const forward = (signal) => () => controller.abort(signal.reason);
+  if (external.aborted)
+    controller.abort(external.reason);
+  external.addEventListener("abort", forward(external), { once: true });
+  timeout.addEventListener("abort", forward(timeout), { once: true });
+  return controller.signal;
+}
+function basename(path2) {
+  return path2.split(/[\\/]/).pop() ?? path2;
+}
+function extname(filename) {
+  const dotIndex = filename.lastIndexOf(".");
+  return dotIndex > 0 ? filename.slice(dotIndex).toLowerCase() : "";
+}
+function dataUrlToBytes(dataUrl) {
+  const base642 = dataUrl.split(",")[1];
+  const binary2 = atob(base642);
+  const bytes = new Uint8Array(binary2.length);
+  for (let i = 0; i < binary2.length; i++)
+    bytes[i] = binary2.charCodeAt(i);
+  return bytes;
+}
+async function readStream(stream) {
+  const chunks = [];
+  const reader = stream.getReader();
+  for (; ; ) {
+    const { done, value } = await reader.read();
+    if (done)
+      break;
+    chunks.push(value);
+  }
+  return concatChunks(chunks);
+}
+async function readAsyncIterable(iterable) {
+  const chunks = [];
+  for await (const chunk of iterable)
+    chunks.push(chunk);
+  return concatChunks(chunks);
+}
+function concatChunks(chunks) {
+  const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+}
+function checkLiveInput(input) {
+  if (input instanceof Uint8Array || input instanceof ArrayBuffer || input instanceof Blob) {
+    throw new TypeError("transcribeLive() expects a stream or iterable of audio chunks, not the whole audio. Audio you already hold belongs in transcribe(), which is faster for it.");
+  }
+  if (typeof input === "string") {
+    throw new TypeError("transcribeLive() expects a stream or iterable of audio chunks, not a path. Open the file as a stream, or use transcribe() to let the SDK read it.");
+  }
+  if (!isWebReadableStream(input) && !isIterable(input)) {
+    throw new TypeError(`unsupported live audio input type: ${describe(input)}`);
+  }
+}
+class SyncLiveSession extends LiveSession {
+}
+const transcribeLiveEndpoint$1 = "/v1/transcribe/live";
+const warmEndpoint$1 = "/v1/warm";
+const modelHeader = "X-AAI-Model";
+const defaultLiveTimeoutMs$1 = 18e4;
+const warmTimeoutMs$1 = 1e4;
+const maxPromptLength = 6e3;
+const maxKeytermsPromptLength$1 = 8e3;
+const maxKeytermsCount$1 = 100;
+const maxContextTurns = 500;
+const maxContextLength = 16e3;
+const contentTypes$2 = {};
+const configName$1 = "the config";
+class SyncTranscriber extends BaseService {
+  /**
+   * Create a new synchronous transcription service.
+   * @param params - The parameters to use for the service.
+   */
+  constructor(params) {
+    super(params);
+  }
+  /**
+   * Transcribe audio and return the finished transcript in one request.
+   *
+   * The audio travels as a single chunk over the same live upload
+   * `transcribeLive()` uses — this is the ergonomic shape for audio you
+   * already hold whole, rather than audio still being produced.
+   * @param audio - A local file path, raw audio bytes, a Blob, or a readable
+   * stream. Raw PCM also requires `sample_rate` and `channels` on the config.
+   * @param config - Options for this transcription request.
+   * @param options - Client-side options: the request deadline and an
+   * optional abort signal.
+   * @returns A promise that resolves to the finished transcript.
+   * @throws Error when `audio` is a URL, when raw PCM is missing
+   * `sample_rate` or `channels`, or when `prompt` or `keyterms_prompt`
+   * exceeds its cap.
+   * @throws SyncTranscriptError when the request fails.
+   */
+  async transcribe(audio, config2 = {}, options = {}) {
+    const { bytes, filename, contentType } = await resolveAudio(audio, config2);
+    const signal = deadlineSignal(options.timeout ?? defaultLiveTimeoutMs$1, options.signal);
+    return await this.postLive(singleChunk$1(bytes), audio, config2, signal, {
+      filename,
+      contentType
+    });
+  }
+  /**
+   * Transcribe audio uploaded as it is produced.
+   *
+   * For audio that is still being produced — a live microphone, an
+   * in-progress call — this starts the request immediately and uploads
+   * chunks as they arrive, so authorization, the upload and every speech
+   * segment but the last resolve while the caller is still recording. What
+   * is left to wait for once they stop is the final segment. Audio already
+   * held whole travels the same connection as a single chunk in
+   * `transcribe()`, the ergonomic shape for that case.
+   *
+   * The saving only pays off when the audio is genuinely still being
+   * produced; audio you already hold whole belongs in `transcribe()`. It
+   * also needs enough audio to have segments to release early; below
+   * roughly a minute only the elided upload counts. The same 120 s audio
+   * cap applies.
+   *
+   * The caller must keep producing: an upload that goes silent for long
+   * enough is aborted server-side. Stop by ending the stream, not by pausing
+   * it. For sources that deliver audio through a callback rather than a
+   * stream, see `openLive()`.
+   * @param audio - An async iterable (Node streams included), a sync
+   * iterable, or a web `ReadableStream` of audio chunks. Raw PCM also
+   * requires `sample_rate` and `channels` on the config. Audio you already
+   * hold whole belongs in `transcribe()`.
+   * @param config - Options for this transcription request.
+   * @param options - Client-side options: the request deadline, which must
+   * cover the recording, and an optional abort signal.
+   * @returns A promise that resolves to the finished transcript.
+   * @throws TypeError when `audio` is bytes, a Blob or a path rather than a
+   * stream, or when a chunk is not bytes.
+   * @throws SyncTranscriptError when the request fails. Auth, rate-limit and
+   * capacity failures can surface part-way through the upload. Anything the
+   * producer throws propagates unchanged; the connection is dropped.
+   */
+  async transcribeLive(audio, config2 = {}, options = {}) {
+    checkLiveInput(audio);
+    const signal = deadlineSignal(options.timeout ?? defaultLiveTimeoutMs$1, options.signal);
+    return await this.postLive(liveChunks(audio), audio, config2, signal);
+  }
+  /**
+   * Open a live upload that audio is pushed into.
+   *
+   * The push-style counterpart of `transcribeLive()`, for sources that
+   * deliver audio through a callback rather than a stream. The request starts
+   * immediately; call `session.write(chunk)` from the callback, then
+   * `await session.result()` for the transcript once the speaker stops. See
+   * `SyncLiveSession`.
+   * @param config - Options for this transcription request. Raw PCM requires
+   * `sample_rate` and `channels`.
+   * @param options - Client-side options: the request deadline, which must
+   * cover the recording.
+   * @returns The open session.
+   * @example
+   * ```ts
+   * const session = client.sync.openLive({ sample_rate: 16000, channels: 1 });
+   * mic.on("data", (chunk) => session.write(chunk));
+   * mic.on("end", () => session.close());
+   * const { text } = await session.result();
+   * ```
+   */
+  openLive(config2 = {}, options = {}) {
+    return new SyncLiveSession((chunks, abortSignal) => this.postLive(chunks, void 0, config2, deadlineSignal(options.timeout ?? defaultLiveTimeoutMs$1, abortSignal)));
+  }
+  /**
+   * Post a live upload whose audio arrives from `chunks`. `source` is the
+   * caller's original input, consulted only for a file name when `format` is
+   * not already resolved.
+   */
+  async postLive(chunks, source, config2, signal, format2) {
+    const { filename, contentType } = format2 ?? resolveLiveFormat(source, config2);
+    const boundary = multipartBoundary();
+    const body = liveBody({
+      head: multipartHead({
+        boundary,
+        config: buildConfigJson$1(config2),
+        filename,
+        contentType
+      }),
+      chunks,
+      closing: multipartClosing(boundary)
+    });
+    let response;
+    try {
+      response = await this.fetchResponse(transcribeLiveEndpoint$1, {
+        method: "POST",
+        body: body.stream,
+        headers: {
+          [modelHeader]: config2.model ?? defaultSyncSpeechModel,
+          "Content-Type": `multipart/form-data; boundary=${boundary}`
+        },
+        // Required by fetch for a streaming request body; it is what lets the
+        // request start before the audio exists.
+        duplex: "half",
+        signal
+      });
+    } catch (error2) {
+      throw body.error ?? error2;
+    }
+    if (response.status !== 200) {
+      body.finish();
+      throw await syncError(response);
+    }
+    return await response.json();
+  }
+  /**
+   * Open the connection to the sync API ahead of time.
+   *
+   * The sync API is a single request/response, so a `transcribe()` that
+   * opens its connection on demand pays the full DNS + TCP + TLS handshake
+   * on the critical path. Call `warm()` as soon as you know audio is coming —
+   * typically while the clip is still being recorded — so the next
+   * `transcribe()` reuses the already-open connection. `warm()` is idempotent
+   * and cheap; call it shortly before `transcribe()` so the pooled connection
+   * hasn't idled out.
+   * @param params - Optionally the model to route the probe to, so the warmed
+   * connection lands on the same backend as the eventual transcription.
+   * @returns A promise that resolves to `true` once the connection is open
+   * (any HTTP response — even a non-200 — means the socket is
+   * established), or `false` if the connection could not be opened.
+   */
+  async warm(params) {
+    try {
+      await this.fetchResponse(warmEndpoint$1, {
+        method: "GET",
+        headers: { [modelHeader]: (params == null ? void 0 : params.model) ?? defaultSyncSpeechModel },
+        signal: AbortSignal.timeout(warmTimeoutMs$1)
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+async function* singleChunk$1(bytes) {
+  yield bytes;
+}
+async function resolveAudio(input, config2) {
+  let bytes;
+  let filename;
+  let suffix = "";
+  if (typeof input === "string") {
+    if (/^https?:\/\//i.test(input)) {
+      throw new Error("SyncTranscriber does not accept URLs. Pass a local file path or audio bytes, or use client.transcripts for URL/async transcription.");
+    }
+    if (input.startsWith("data:")) {
+      bytes = dataUrlToBytes(input);
+    } else {
+      const path2 = getPath(input) ?? input;
+      bytes = await readStream(await readFile(path2));
+      filename = basename(path2);
+      suffix = extname(filename);
+    }
+  } else if (input instanceof Uint8Array) {
+    bytes = input;
+  } else if (input instanceof ArrayBuffer) {
+    bytes = new Uint8Array(input);
+  } else if (input instanceof Blob) {
+    bytes = new Uint8Array(await input.arrayBuffer());
+    const name = input.name;
+    if (name) {
+      filename = basename(name);
+      suffix = extname(filename);
+    }
+  } else if (isWebReadableStream(input)) {
+    bytes = await readStream(input);
+  } else if (isAsyncIterable(input)) {
+    bytes = await readAsyncIterable(input);
+    const path2 = input.path;
+    if (typeof path2 === "string") {
+      filename = basename(path2);
+      suffix = extname(filename);
+    }
+  } else {
+    throw new TypeError("unsupported audio input type");
+  }
+  return {
+    bytes,
+    ...resolveFormat(config2, suffix, filename, contentTypes$2, configName$1)
+  };
+}
+function resolveLiveFormat(source, config2) {
+  const path2 = source == null ? void 0 : source.path;
+  const filename = typeof path2 === "string" ? basename(path2) : void 0;
+  return resolveFormat(config2, filename ? extname(filename) : "", filename, contentTypes$2, configName$1);
+}
+function buildConfigJson$1(config2) {
+  if (config2.prompt !== void 0 && config2.prompt.length > maxPromptLength) {
+    throw new Error(`prompt exceeds ${maxPromptLength} characters (got ${config2.prompt.length})`);
+  }
+  const json2 = {};
+  if (config2.prompt !== void 0)
+    json2["prompt"] = config2.prompt;
+  const keytermsPrompt = normalizeKeytermsPrompt$1(config2.keyterms_prompt);
+  if (keytermsPrompt)
+    json2["keyterms_prompt"] = keytermsPrompt;
+  const context = normalizeConversationContext(config2.conversation_context);
+  if (context)
+    json2["conversation_context"] = context;
+  if (config2.language_codes !== void 0)
+    json2["language_codes"] = config2.language_codes;
+  if (config2.sample_rate !== void 0)
+    json2["sample_rate"] = config2.sample_rate;
+  if (config2.channels !== void 0)
+    json2["channels"] = config2.channels;
+  if (config2.timestamps !== void 0)
+    json2["timestamps"] = config2.timestamps;
+  return Object.keys(json2).length > 0 ? json2 : void 0;
+}
+function normalizeKeytermsPrompt$1(keytermsPrompt) {
+  if (!keytermsPrompt)
+    return void 0;
+  const terms = keytermsPrompt.map((term) => term.trim()).filter((term) => term.length > 0);
+  if (terms.length > maxKeytermsCount$1) {
+    throw new Error(`keyterms_prompt exceeds ${maxKeytermsCount$1} terms (got ${terms.length})`);
+  }
+  const total = terms.reduce((sum, term) => sum + term.length, 0);
+  if (total > maxKeytermsPromptLength$1) {
+    throw new Error(`keyterms_prompt exceeds ${maxKeytermsPromptLength$1} characters (got ${total})`);
+  }
+  return terms.length > 0 ? terms : void 0;
+}
+function normalizeConversationContext(context) {
+  if (context === void 0)
+    return void 0;
+  let turns = (typeof context === "string" ? [context] : context).map((turn) => turn.trim()).filter((turn) => turn.length > 0);
+  let total = turns.reduce((sum, turn) => sum + turn.length, 0);
+  while (turns.length > 0 && (turns.length > maxContextTurns || total > maxContextLength)) {
+    total -= turns[0].length;
+    turns = turns.slice(1);
+  }
+  return turns.length > 0 ? turns : void 0;
+}
+async function syncError(response) {
+  return await errorFromResponse$1(response, SyncTranscriptError, "sync transcription");
+}
+class DictationError extends Error {
+  /**
+   * Create a new DictationError.
+   * @param message - The human-readable error message.
+   * @param status - The HTTP status code of the failed request.
+   * @param errorCode - Machine-readable code — the snake_cased
+   * problem-details `title` from the server (e.g. `bad_audio`,
+   * `audio_too_large`, `capacity_exceeded`, `inference_timeout`).
+   * @param retryAfter - Seconds to wait before retrying, from the
+   * `Retry-After` header on 429/503 responses.
+   */
+  constructor(message, status, errorCode, retryAfter) {
+    super(message);
+    this.status = status;
+    this.errorCode = errorCode;
+    this.retryAfter = retryAfter;
+    this.name = "DictationError";
+  }
+}
+class DictationLiveSession extends LiveSession {
+}
+const transcribeLiveEndpoint = "/v1/transcribe/live";
+const warmEndpoint = "/v1/warm";
+const defaultLiveTimeoutMs = 3e5;
+const warmTimeoutMs = 1e4;
+const maxSttPromptLength = 6e3;
+const maxKeytermsPromptLength = 8e3;
+const maxKeytermsCount = 100;
+const maxLlmInstructionLength = 2048;
+const configName = "the config";
+const contentTypes$1 = {
+  ".wav": "audio/wav",
+  ".pcm": "audio/pcm",
+  ".raw": "audio/pcm",
+  ".mp3": "audio/mpeg",
+  ".aac": "audio/aac",
+  ".mp4": "audio/mp4",
+  ".m4a": "audio/x-m4a",
+  ".ogg": "audio/ogg",
+  ".opus": "audio/opus",
+  ".flac": "audio/flac",
+  ".webm": "audio/webm"
+};
+class DictationTranscriber extends BaseService {
+  /**
+   * Create a new dictation service.
+   * @param params - The parameters to use for the service.
+   */
+  constructor(params) {
+    super(params);
+  }
+  /**
+   * Transcribe dictated audio, uploading it as it is produced.
+   *
+   * Starts the request immediately and uploads chunks as they arrive, so
+   * authorization, the upload and every speech segment but the last resolve
+   * while the speaker is still talking. What is left to wait for once they
+   * stop is the final segment, and the LLM pass if one was asked for. Audio
+   * that is already complete — bytes, a Blob, a local path — is accepted as
+   * well and sent as a single chunk over the same connection.
+   *
+   * A producer must keep producing: an upload that goes silent for long
+   * enough is aborted server-side, so stop by ending the stream rather than
+   * pausing it. The service caps a request at 120 s of audio. For sources
+   * that deliver audio through a callback rather than a stream, see
+   * `openLive()`.
+   * @param audio - Audio still being produced (an async iterable, Node
+   * streams included; a sync iterable; a web `ReadableStream`) or audio held
+   * whole (a local file path, a data URL, raw bytes, a Blob). Raw PCM also
+   * requires `sample_rate` and `channels` on the config.
+   * @param config - Options for this dictation request.
+   * @param options - Client-side options: the total request deadline and an
+   * optional abort signal.
+   * @returns A promise that resolves to the finished transcript, whose
+   * `final_text` carries the LLM rewrite when one was asked for.
+   * @throws Error when `audio` is a URL, or when raw PCM is missing
+   * `sample_rate` or `channels`.
+   * @throws TypeError when `audio` is of an unsupported type, or when a
+   * produced chunk is not bytes.
+   * @throws DictationError when the request fails. Auth, rate-limit, size and
+   * capacity failures can surface part-way through the upload. Anything the
+   * producer throws propagates unchanged; the connection is dropped.
+   * @example
+   * ```ts
+   * const result = await client.dictation.transcribeLive(mic, {
+   *   sample_rate: 16000,
+   *   channels: 1,
+   *   llm_instruction: "Format this as a SOAP note.",
+   * });
+   * console.log(result.final_text);
+   * ```
+   */
+  async transcribeLive(audio, config2 = {}, options = {}) {
+    const source = await resolveSource(audio);
+    const { filename, contentType } = resolveFormat(config2, source.suffix, source.filename, contentTypes$1, configName);
+    const signal = deadlineSignal(options.timeout ?? defaultLiveTimeoutMs, options.signal);
+    return await this.postLive(source.chunks, filename, contentType, config2, signal);
+  }
+  /**
+   * Open a dictation that audio is pushed into.
+   *
+   * The push-style counterpart of `transcribeLive()`, for sources that
+   * deliver audio through a callback rather than a stream. The request starts
+   * immediately; call `session.write(chunk)` from the callback, then
+   * `await session.result()` for the transcript once the speaker stops. See
+   * `DictationLiveSession`.
+   * @param config - Options for this dictation request. Raw PCM requires
+   * `sample_rate` and `channels`.
+   * @param options - Client-side options: the total request deadline, which
+   * must cover the dictation.
+   * @returns The open session.
+   * @example
+   * ```ts
+   * const session = client.dictation.openLive({ sample_rate: 16000, channels: 1 });
+   * mic.on("data", (chunk) => session.write(chunk));
+   * mic.on("end", () => session.close());
+   * const { final_text } = await session.result();
+   * ```
+   */
+  openLive(config2 = {}, options = {}) {
+    return new DictationLiveSession(async (chunks, abortSignal) => {
+      const { filename, contentType } = resolveFormat(config2, "", void 0, contentTypes$1, configName);
+      return await this.postLive(chunks, filename, contentType, config2, deadlineSignal(options.timeout ?? defaultLiveTimeoutMs, abortSignal));
+    });
+  }
+  /**
+   * Post a dictation request whose audio arrives from `chunks`.
+   *
+   * The body is a chunked multipart stream, so the request can start before
+   * the audio exists: the `config` part goes out first, then each chunk as it
+   * is produced, then the terminating boundary.
+   */
+  async postLive(chunks, filename, contentType, config2, signal) {
+    const boundary = multipartBoundary();
+    const body = liveBody({
+      head: multipartHead({
+        boundary,
+        config: buildConfigJson(config2),
+        filename,
+        contentType
+      }),
+      chunks,
+      closing: multipartClosing(boundary)
+    });
+    let response;
+    try {
+      response = await this.fetchResponse(transcribeLiveEndpoint, {
+        method: "POST",
+        body: body.stream,
+        headers: {
+          "Content-Type": `multipart/form-data; boundary=${boundary}`
+        },
+        // Required by fetch for a streaming request body; it is what lets the
+        // request start before the audio exists.
+        duplex: "half",
+        signal
+      });
+    } catch (error2) {
+      throw body.error ?? error2;
+    }
+    if (response.status !== 200) {
+      body.finish();
+      throw await errorFromResponse$1(response, DictationError, "dictation transcription");
+    }
+    const json2 = await response.json();
+    return { ...json2, final_text: json2.llm_response ?? json2.text };
+  }
+  /**
+   * Open the connection to the dictation API ahead of time.
+   *
+   * A request that opens its connection on demand pays the full DNS + TCP +
+   * TLS handshake before the first audio byte can leave — one network round
+   * trip that, for a distant client, is a noticeable share of a short
+   * dictation. Call `warm()` as soon as you know audio is coming — when the
+   * user reaches for the record button, say — and the next request reuses the
+   * already-open connection. It is idempotent and cheap, so calling it again
+   * to refresh the connection is fine; call it shortly before the request,
+   * since the pooled connection idles out after a few seconds.
+   * @returns A promise that resolves to `true` once the connection is open
+   * (any HTTP response — even a non-200 — means the socket is established),
+   * or `false` if the connection could not be opened.
+   */
+  async warm() {
+    try {
+      await this.fetchResponse(warmEndpoint, {
+        method: "GET",
+        signal: AbortSignal.timeout(warmTimeoutMs)
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+async function resolveSource(input) {
+  if (typeof input === "string") {
+    if (/^https?:\/\//i.test(input)) {
+      throw new Error("DictationTranscriber does not accept URLs. Pass a local file path, audio bytes, a Blob or a stream of audio chunks, or use client.transcripts for URL transcription.");
+    }
+    if (input.startsWith("data:")) {
+      return { chunks: singleChunk(dataUrlToBytes(input)), suffix: "" };
+    }
+    const path2 = getPath(input) ?? input;
+    const filename = basename(path2);
+    return {
+      chunks: singleChunk(await readStream(await readFile(path2))),
+      filename,
+      suffix: extname(filename)
+    };
+  }
+  if (input instanceof Uint8Array) {
+    return { chunks: singleChunk(input), suffix: "" };
+  }
+  if (input instanceof ArrayBuffer) {
+    return { chunks: singleChunk(new Uint8Array(input)), suffix: "" };
+  }
+  if (input instanceof Blob) {
+    const bytes = new Uint8Array(await input.arrayBuffer());
+    const name = input.name;
+    const filename = name ? basename(name) : void 0;
+    return {
+      chunks: singleChunk(bytes),
+      filename,
+      suffix: filename ? extname(filename) : ""
+    };
+  }
+  if (isWebReadableStream(input) || isIterable(input)) {
+    const path2 = input.path;
+    const filename = typeof path2 === "string" ? basename(path2) : void 0;
+    return {
+      chunks: liveChunks(input),
+      filename,
+      suffix: filename ? extname(filename) : ""
+    };
+  }
+  throw new TypeError(`unsupported audio input type: ${describe(input)}`);
+}
+async function* singleChunk(bytes) {
+  yield bytes;
+}
+function buildConfigJson(config2) {
+  if (config2.stt_prompt !== void 0 && config2.stt_prompt.length > maxSttPromptLength) {
+    throw new Error(`stt_prompt exceeds ${maxSttPromptLength} characters (got ${config2.stt_prompt.length})`);
+  }
+  if (config2.llm_instruction !== void 0 && config2.llm_instruction.length > maxLlmInstructionLength) {
+    throw new Error(`llm_instruction exceeds ${maxLlmInstructionLength} characters (got ${config2.llm_instruction.length})`);
+  }
+  const json2 = {};
+  if (config2.sample_rate !== void 0)
+    json2["sample_rate"] = config2.sample_rate;
+  if (config2.channels !== void 0)
+    json2["channels"] = config2.channels;
+  if (config2.language_codes !== void 0)
+    json2["language_codes"] = config2.language_codes;
+  if (config2.stt_prompt !== void 0)
+    json2["stt_prompt"] = config2.stt_prompt;
+  const keytermsPrompt = normalizeKeytermsPrompt(config2.keyterms_prompt);
+  if (keytermsPrompt)
+    json2["keyterms_prompt"] = keytermsPrompt;
+  if (config2.llm_instruction !== void 0)
+    json2["llm_instruction"] = config2.llm_instruction;
+  if (config2.rewrite_mode !== void 0)
+    json2["rewrite_mode"] = config2.rewrite_mode;
+  return json2;
+}
+function normalizeKeytermsPrompt(keytermsPrompt) {
+  if (!keytermsPrompt)
+    return void 0;
+  const terms = keytermsPrompt.map((term) => term.trim()).filter((term) => term.length > 0);
+  if (terms.length > maxKeytermsCount) {
+    throw new Error(`keyterms_prompt exceeds ${maxKeytermsCount} terms (got ${terms.length})`);
+  }
+  const total = terms.reduce((sum, term) => sum + term.length, 0);
+  if (total > maxKeytermsPromptLength) {
+    throw new Error(`keyterms_prompt exceeds ${maxKeytermsPromptLength} characters (got ${total})`);
+  }
+  return terms.length > 0 ? terms : void 0;
+}
+class DiarizationError extends Error {
+  /**
+   * Create a new DiarizationError.
+   * @param message - The human-readable error message: the problem-details
+   * `detail` from the server.
+   * @param status - The HTTP status code of the failed request: 400 for a
+   * validation failure, 401 for a missing or invalid key, 408 when the upload
+   * took too long, 411 without a Content-Length, 413, 415, 429 when the
+   * account sent too many requests, or 5xx.
+   * @param errorCode - Machine-readable code — the snake_cased
+   * problem-details `title` from the server (e.g. `unauthorized`,
+   * `bad_request`).
+   * @param retryAfter - Seconds to wait before retrying, from the
+   * `Retry-After` header on 429/503 responses.
+   */
+  constructor(message, status, errorCode, retryAfter) {
+    super(message);
+    this.status = status;
+    this.errorCode = errorCode;
+    this.retryAfter = retryAfter;
+    this.name = "DiarizationError";
+  }
+}
+const diarizeEndpoint = "/v1/diarize";
+const contentTypes = {
+  ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
+  ".aac": "audio/aac",
+  ".flac": "audio/flac",
+  ".ogg": "audio/ogg",
+  ".opus": "audio/ogg",
+  ".m4a": "audio/mp4",
+  ".mp4": "audio/mp4",
+  ".webm": "audio/webm"
+};
+const encoder = new TextEncoder();
+const defaultTimeoutMs = 63e4;
+class DiarizationService extends BaseService {
+  constructor(params) {
+    super(params);
+  }
+  /**
+   * Label the speakers in `request.audio`.
+   *
+   * With `request.transcript`, every word gets a speaker and the response
+   * groups them into utterances. Without it, only the model runs:
+   * `segments` and `speakers` are filled and `words` and `utterances` are
+   * empty.
+   * @param request - The audio, and optionally the transcript, config and
+   * audio content type.
+   * @param options - Client-side options: a deadline and an abort signal.
+   * @returns A promise that resolves to the speaker labels.
+   * @throws Error when `audio` is a URL, when raw PCM is missing
+   * `sample_rate` or `channels`, or when no transcript word has `start` and
+   * `end`.
+   * @throws DiarizationError when the API refuses the request.
+   */
+  async diarize(request, options = {}) {
+    const config2 = request.config ?? {};
+    checkTimings(request.transcript);
+    if (request.contentType && /[\r\n]/.test(request.contentType)) {
+      throw new Error("contentType must not contain CR or LF");
+    }
+    const { bytes, filename, suffix, mime } = await readAudio(request.audio);
+    const wantsPcm = config2.sample_rate !== void 0 || config2.channels !== void 0;
+    const contentType = request.contentType ?? (!suffix && !wantsPcm ? mime : void 0);
+    const format2 = contentType ? { filename: filename ?? "audio", contentType } : resolveFormat(config2, suffix, filename, contentTypes, "config");
+    if (format2.contentType === "audio/pcm" && (config2.sample_rate === void 0 || config2.channels === void 0)) {
+      throw new Error("raw PCM audio requires both sample_rate and channels in config");
+    }
+    const boundary = multipartBoundary();
+    const transcriptPart = request.transcript ? `--${boundary}\r
+Content-Disposition: form-data; name="transcript"\r
+Content-Type: application/json\r
+\r
+` + // Only `words` is sent: a sync response carries much else.
+    JSON.stringify({ words: request.transcript.words }) + "\r\n" : "";
+    const body = concatChunks([
+      encoder.encode(transcriptPart),
+      multipartHead({ boundary, config: config2, ...format2 }),
+      bytes,
+      multipartClosing(boundary)
+    ]);
+    const response = await this.fetchResponse(diarizeEndpoint, {
+      method: "POST",
+      body,
+      headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
+      signal: deadlineSignal(options.timeout ?? defaultTimeoutMs, options.signal)
+    });
+    if (response.status !== 200) {
+      throw await errorFromResponse$1(response, DiarizationError, "diarization");
+    }
+    return await response.json();
+  }
+}
+function checkTimings(transcript) {
+  const words = transcript == null ? void 0 : transcript.words;
+  if (!(words == null ? void 0 : words.length))
+    return;
+  if (words.some((w) => w.start != null && w.end != null))
+    return;
+  throw new Error("no transcript word has start and end: request the sync transcript with `timestamps: true`");
+}
+async function readAudio(input) {
+  if (typeof input === "string") {
+    if (/^https?:\/\//i.test(input)) {
+      throw new Error("DiarizationService does not accept URLs. Pass a local file path, audio bytes, a Blob or a stream.");
+    }
+    if (input.startsWith("data:")) {
+      const header = input.slice(5, input.indexOf(","));
+      return {
+        bytes: dataUrlToBytes(input),
+        suffix: "",
+        mime: mediaType(header)
+      };
+    }
+    const path2 = getPath(input) ?? input;
+    return named(await readAsyncIterable(liveChunks(await readFile(path2))), path2);
+  }
+  if (input instanceof Uint8Array)
+    return { bytes: input, suffix: "" };
+  if (input instanceof ArrayBuffer) {
+    return { bytes: new Uint8Array(input), suffix: "" };
+  }
+  if (input instanceof Blob) {
+    return {
+      ...named(new Uint8Array(await input.arrayBuffer()), input.name),
+      mime: mediaType(input.type)
+    };
+  }
+  if (isWebReadableStream(input) || isIterable(input)) {
+    const path2 = input.path;
+    return named(await readAsyncIterable(liveChunks(input)), typeof path2 === "string" ? path2 : void 0);
+  }
+  throw new TypeError(`unsupported audio input type: ${describe(input)}`);
+}
+function mediaType(mime) {
+  const type2 = mime.split(";")[0].trim().toLowerCase();
+  return type2.startsWith("audio/") ? type2 : void 0;
+}
+function named(bytes, path2) {
+  const filename = path2 ? basename(path2) : void 0;
+  return { bytes, filename, suffix: filename ? extname(filename) : "" };
+}
+class LlmGatewayError extends Error {
+  /**
+   * Create a new LlmGatewayError.
+   * @param message - The human-readable error message.
+   * @param status - The HTTP status code of the failed request.
+   * @param requestId - The server-generated request id, for correlating with support.
+   * @param errors - Validation detail strings, present on invalid-request errors.
+   */
+  constructor(message, status, requestId, errors2) {
+    super(message);
+    this.status = status;
+    this.requestId = requestId;
+    this.errors = errors2;
+    this.name = "LlmGatewayError";
+  }
+}
+class LlmGatewayService extends BaseService {
+  /**
+   * Create a new LLM Gateway service.
+   * @param params - The parameters to use for the service.
+   */
+  constructor(params) {
+    super(params);
+  }
+  /**
+   * Create a chat completion.
+   * @param request - The chat completion request. `stream: true` is not
+   * supported by this client yet.
+   * @throws LlmGatewayError when the request fails.
+   */
+  async chatCompletions(request) {
+    if (request.stream) {
+      throw new Error("LlmGatewayService.chatCompletions does not support stream: true yet");
+    }
+    const response = await this.fetchResponse("/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify(request)
+    });
+    if (!response.ok)
+      throw await errorFromResponse(response);
+    return await response.json();
+  }
+  /**
+   * List the models available on the LLM Gateway.
+   * @throws LlmGatewayError when the request fails.
+   */
+  async listModels() {
+    const response = await this.fetchResponse("/v1/models", {
+      method: "GET"
+    });
+    if (!response.ok)
+      throw await errorFromResponse(response);
+    return await response.json();
+  }
+  /**
+   * Run a Speech Understanding request.
+   * @throws LlmGatewayError when the request fails.
+   */
+  async understanding(request) {
+    const response = await this.fetchResponse("/v1/understanding", {
+      method: "POST",
+      body: JSON.stringify(request)
+    });
+    if (!response.ok)
+      throw await errorFromResponse(response);
+    return await response.json();
+  }
+  /**
+   * Validate a Speech Understanding request without running it.
+   * @throws LlmGatewayError when the request is invalid.
+   */
+  async validateUnderstanding(request) {
+    const response = await this.fetchResponse("/v1/understanding/validate", {
+      method: "POST",
+      body: JSON.stringify(request)
+    });
+    if (!response.ok)
+      throw await errorFromResponse(response);
+  }
+  /**
+   * Answer predicate, choice, or score questions about an input.
+   * @throws LlmGatewayError when the request fails.
+   */
+  async decisions(request) {
+    const response = await this.fetchResponse("/v1/decisions", {
+      method: "POST",
+      body: JSON.stringify(request)
+    });
+    if (!response.ok)
+      throw await errorFromResponse(response);
+    return await response.json();
+  }
+}
+async function errorFromResponse(response) {
+  var _a2;
+  let message;
+  let requestId;
+  let errors2;
+  const text = await response.text();
+  try {
+    const body = JSON.parse(text);
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      if (typeof body.message === "string")
+        message = body.message;
+      else if (typeof body.error === "string")
+        message = body.error;
+      if (typeof body.request_id === "string")
+        requestId = body.request_id;
+      if (Array.isArray((_a2 = body.metadata) == null ? void 0 : _a2.errors))
+        errors2 = body.metadata.errors;
+    }
+  } catch {
+    if (text)
+      message = text;
+  }
+  if (!message) {
+    message = `llm gateway request failed with status ${response.status}`;
+  }
+  return new LlmGatewayError(message, response.status, requestId, errors2);
+}
+const RETRYABLE_STATUSES = /* @__PURE__ */ new Set([
+  408,
+  429,
+  500,
+  502,
+  503,
+  504
+]);
+class TextToSpeechError extends Error {
+  constructor(message, fields = {}) {
+    super(message);
+    this.name = "TextToSpeechError";
+    Object.assign(this, fields);
+  }
+}
+const factory = (url, params) => new ws$1(url, params);
+function base64ToBytes(text) {
+  return decodeWithBuffer(text) ?? decodeWithAtob(text);
+}
+function decodeWithBuffer(text) {
+  const NodeBuffer = globalThis.Buffer;
+  if (!NodeBuffer || text.length % 4 !== 0)
+    return;
+  const padding = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
+  const bytes = new Uint8Array(text.length / 4 * 3 - padding);
+  try {
+    const view = NodeBuffer.from(bytes.buffer);
+    view.write(text, "base64");
+    if (view.toString("base64") === text)
+      return bytes;
+  } catch {
+  }
+  return;
+}
+function decodeWithAtob(text) {
+  const binary2 = atob(text);
+  const bytes = new Uint8Array(binary2.length);
+  for (let i = 0; i < binary2.length; i++)
+    bytes[i] = binary2.charCodeAt(i);
+  return bytes;
+}
+const DEFAULT_WEBSOCKET_BASE_URL = "wss://tts.us.assemblyai.com/v1/ws";
+const DEFAULT_CONNECT_TIMEOUT_MS$1 = 1e4;
+const DEFAULT_TERMINATE_TIMEOUT_MS = 35e3;
+const MAX_GENERATE_CHARS = 2e3;
+const DEFAULT_TEXT_MAX_BUFFER_CHARS = 8e3;
+const CONNECTING = 0;
+const PULL_QUEUE_FRAMES = 2e3;
+const RETRYABLE_CLOSE_CODES = /* @__PURE__ */ new Set([1006, 1011, 1012, 3005, 3008, 3009]);
+const UPGRADE_STATUS = /Unexpected server response: (\d{3})/;
+const SNAKE_CASE_PARAMS = [
+  ["voice_id", "voiceId"],
+  ["model_id", "modelId"],
+  ["sample_rate", "sampleRate"],
+  ["extend_biometric_consent", "extendBiometricConsent"],
+  ["word_boundaries", "wordBoundaries"],
+  ["inactivity_timeout", "inactivityTimeout"]
+];
+let warnedSnakeCaseParams = false;
+function warnSnakeCaseParams(params) {
+  if (warnedSnakeCaseParams)
+    return;
+  const values = params;
+  const ignored = SNAKE_CASE_PARAMS.filter(([name]) => values[name] !== void 0 && values[name] !== null);
+  if (ignored.length === 0)
+    return;
+  warnedSnakeCaseParams = true;
+  console.warn(`TextToSpeechSession: ignored ${ignored.map(([name]) => name).join(", ")}; session parameters are camelCase: ${ignored.map(([, param]) => param).join(", ")}.`);
+}
+class PullQueue {
+  constructor() {
+    this.items = [];
+    this.audioItems = 0;
+    this.dropped = false;
+    this.hadSocket = false;
+    this.ended = false;
+    this.heardAt = 0;
+    this.terminating = false;
+    this.closeEmitted = false;
+    this.cancelledBefore = -1;
+    this.doneThrough = -1;
+  }
+  get size() {
+    return this.items.length;
+  }
+  /**
+   * The socket's close code and reason; when the socket was released before
+   * its close event, the close the API sends after this ending.
+   */
+  close() {
+    var _a2;
+    if (this.closedWith)
+      return this.closedWith;
+    const code2 = ((_a2 = this.error) == null ? void 0 : _a2.closeCode) ?? 1e3;
+    if (code2 !== 1e3)
+      return [code2, "See Error message for details"];
+    return [code2, this.termination ? "Session ended" : "Closed by the client"];
+  }
+  push(item) {
+    if (this.waiter) {
+      const resolve2 = this.waiter;
+      this.waiter = void 0;
+      resolve2(item);
+      return;
+    }
+    if (item.kind === "audio") {
+      if (this.audioItems >= PULL_QUEUE_FRAMES) {
+        const index = this.items.findIndex((queued) => queued.kind === "audio");
+        this.items.splice(index, 1);
+        this.audioItems--;
+        if (!this.dropped) {
+          this.dropped = true;
+          console.warn("TextToSpeechSession: dropping audio nobody reads; iterate audio() or add an audio listener");
+        }
+      }
+      this.audioItems++;
+    }
+    this.items.push(item);
+  }
+  /** Hands the waiting reader, if any, a `wake` item. */
+  wake() {
+    const resolve2 = this.waiter;
+    if (!resolve2)
+      return;
+    this.waiter = void 0;
+    resolve2({ kind: "wake" });
+  }
+  /** Whether audio or the `FlushDone` of request `flushId` is queued. */
+  holds(flushId) {
+    return this.items.some((item) => (item.kind === "audio" || item.kind === "done") && item.flushId === flushId);
+  }
+  next() {
+    const item = this.items.shift();
+    if (item) {
+      if (item.kind === "audio")
+        this.audioItems--;
+      return Promise.resolve(item);
+    }
+    return new Promise((resolve2) => {
+      this.waiter = resolve2;
+    });
+  }
+}
+function splitCodePoints(text, limit2) {
+  const points = Array.from(text);
+  const pieces = [];
+  for (let start = 0; start < points.length; start += limit2) {
+    pieces.push(points.slice(start, start + limit2).join(""));
+  }
+  return pieces;
+}
+function codePointLength(text) {
+  return Array.from(text).length;
+}
+let utf8;
+function parseFrame(data) {
+  if (typeof data !== "string" && !(data instanceof ArrayBuffer))
+    return;
+  const text = typeof data === "string" ? data : (utf8 ?? (utf8 = new TextDecoder())).decode(data);
+  let frame;
+  try {
+    frame = JSON.parse(text);
+  } catch {
+    return;
+  }
+  if (typeof frame !== "object" || frame === null || Array.isArray(frame)) {
+    return;
+  }
+  return frame;
+}
+function flushIdOf(frame) {
+  const flushId = frame.flush_id;
+  if (typeof flushId !== "number" || !Number.isInteger(flushId)) {
+    throw new TypeError(`${String(frame.type)} frame without an integer flush_id`);
+  }
+  return flushId;
+}
+function readFrame(frame) {
+  switch (frame.type) {
+    case "Audio":
+      if (typeof frame.audio !== "string") {
+        throw new TypeError("Audio frame without base64 audio");
+      }
+      return {
+        type: "Audio",
+        flush_id: flushIdOf(frame),
+        audio: base64ToBytes(frame.audio)
+      };
+    case "FlushDone":
+      flushIdOf(frame);
+      return frame;
+    case "WordBoundaries":
+    case "Cancelled":
+    case "Termination":
+      return frame;
+    default:
+      return;
+  }
+}
+function errorFromFrame(frame) {
+  return new TextToSpeechError(frame.error || "text-to-speech session failed", {
+    errorCode: frame.error_type,
+    param: frame.param ?? void 0,
+    retryable: frame.retryable,
+    retryAfter: typeof frame.retry_after_seconds === "number" ? Math.ceil(frame.retry_after_seconds) : void 0,
+    closeCode: frame.error_code,
+    body: frame
+  });
+}
+function errorFromHandshake(event) {
+  var _a2;
+  const message = ((_a2 = event.error) == null ? void 0 : _a2.message) || event.message || "network error or the server refused the upgrade";
+  const match = UPGRADE_STATUS.exec(message);
+  const status = match ? Number(match[1]) : void 0;
+  return new TextToSpeechError(`WebSocket handshake failed: ${message}`, {
+    status,
+    retryable: status === void 0 || RETRYABLE_STATUSES.has(status)
+  });
+}
+function errorFromClose(code2, reason) {
+  return new TextToSpeechError(`Connection closed (code=${code2})${reason ? `: ${reason}` : ""}`, {
+    closeCode: code2,
+    retryable: RETRYABLE_CLOSE_CODES.has(code2),
+    body: { close_code: code2, reason }
+  });
+}
+class TextToSpeechSession {
+  /**
+   * @param params - The session's parameters.
+   * @param internal - Set by `client.tts.session()`: `userAgent` is the
+   * client's User-Agent, which the handshake sends on Node.
+   * @throws Error if neither `apiKey` nor `token` is given.
+   */
+  constructor(params, internal = {}) {
+    this.params = params;
+    this.internal = internal;
+    this.listeners = {};
+    this.queue = new PullQueue();
+    this.pending = [];
+    this.nextFlushId = 0;
+    this.cancelIds = [];
+    this.errorRaised = false;
+    this.reading = false;
+    if (!params.token && !params.apiKey) {
+      throw new Error("API key or temporary token is required.");
+    }
+    warnSnakeCaseParams(params);
+    this.token = params.token;
+  }
+  /** The current connection is over: sends refuse and readers drain. */
+  get stopped() {
+    return this.queue.ended;
+  }
+  /** Registers the listener of a server frame type; one listener per event. */
+  on(event, listener) {
+    this.listeners[event] = listener;
+  }
+  /** @throws Error if `websocketBaseUrl` is not a ws:// or wss:// URL. */
+  baseUrl() {
+    const url = new URL(this.params.websocketBaseUrl ?? DEFAULT_WEBSOCKET_BASE_URL);
+    if (url.protocol !== "wss:" && url.protocol !== "ws:") {
+      throw new Error("The WebSocket base URL must use the wss:// or ws:// protocol");
+    }
+    return url;
+  }
+  /** `url` with the session's parameters and token in its query. */
+  connectionUrl(url) {
+    const p = this.params;
+    const set2 = (name, value) => {
+      if (value !== void 0 && value !== null) {
+        url.searchParams.set(name, String(value));
+      }
+    };
+    set2("voice_id", p.voiceId);
+    set2("model_id", p.modelId);
+    set2("language", p.language);
+    set2("sample_rate", p.sampleRate);
+    set2("encoding", p.encoding);
+    set2("word_boundaries", p.wordBoundaries ?? false);
+    set2("inactivity_timeout", p.inactivityTimeout);
+    set2("extend_biometric_consent", p.extendBiometricConsent);
+    set2("token", this.token);
+    return url;
+  }
+  reset() {
+    this.queue = new PullQueue();
+    this.pending = [];
+    this.nextFlushId = 0;
+    this.cancelIds = [];
+    this.errorRaised = false;
+    this.reading = false;
+    this.begin = void 0;
+    this.termination = void 0;
+    this.error = void 0;
+  }
+  /**
+   * Opens the socket and waits for `Begin`.
+   *
+   * Frames need not wait for `Begin`: `generate()`, `flush()`, `speak()`,
+   * `cancel()` and `keepAlive()` called while `connect()` is pending are
+   * held and sent, in order, the moment the socket opens, and the API reads
+   * them once it has sent `Begin`. A session opened for a reply then gets
+   * its first audio sooner: the text travels while the API runs its checks,
+   * which saves up to one network round trip. Until `Begin` arrives the
+   * API's default limits apply (2,000 characters per `Generate`, 8,000
+   * unspoken characters for `speak()`). If the connection fails, or
+   * `close()` is called, before the socket opens, the held frames are
+   * dropped and an `audio()` iteration rejects with the connection's error
+   * (or ends, after `close()`).
+   *
+   * A session the API has ended can be connected again with the same object.
+   * A temporary token opens one connection, so a session opened with a token
+   * needs a new one for each connection, reconnects included: mint it on
+   * your server and pass it here. The API may refuse a token it has already
+   * seen, and always refuses an expired one, with close code 1008
+   * (`errorCode: "unauthorized"`, not retryable).
+   * @param options.token - A new temporary token. It replaces the session's
+   * token for this connection and the next ones, and is sent instead of the
+   * API key.
+   * @throws TextToSpeechError if the API refuses the session, the handshake
+   * fails, the socket cannot be opened, or `Begin` does not arrive in time.
+   * `status` is set when the API or a proxy answered the upgrade with an
+   * HTTP status the runtime reports.
+   * @throws Error, before anything else changes, if `websocketBaseUrl` is
+   * not a ws:// or wss:// URL.
+   */
+  connect(options = {}) {
+    let base;
+    try {
+      base = this.baseUrl();
+    } catch (error2) {
+      return Promise.reject(error2);
+    }
+    if (this.stopped) {
+      this.releaseSocket();
+      this.emitClose(this.queue);
+    }
+    if (this.socket && !this.stopped) {
+      return Promise.reject(new Error("The session is already connected"));
+    }
+    if (options.token)
+      this.token = options.token;
+    const token = this.token;
+    this.releaseSocket();
+    this.reset();
+    const connection = this.queue;
+    const url = this.connectionUrl(base);
+    const timeoutMs = this.params.connectTimeout ?? DEFAULT_CONNECT_TIMEOUT_MS$1;
+    return new Promise((resolve2, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        settle2(() => {
+          this.error = new TextToSpeechError(`The session did not begin within ${timeoutMs}ms`, { retryable: true });
+          this.end();
+          this.releaseSocket();
+          reject(this.surfaced());
+        });
+        this.emitClose(connection);
+      }, timeoutMs);
+      const settle2 = (fn) => {
+        if (settled)
+          return;
+        settled = true;
+        clearTimeout(timer);
+        this.abortConnect = void 0;
+        fn();
+      };
+      this.abortConnect = (error2) => settle2(() => reject(error2));
+      const fail = (error2) => {
+        const raised = this.fail(error2);
+        settle2(() => reject(this.surfaced()));
+        if (raised)
+          this.emit("error", raised);
+      };
+      const unreadable = (cause) => {
+        const raised = this.fail(new TextToSpeechError(`Unreadable frame from the API: ${String(cause)}`));
+        this.releaseSocket();
+        settle2(() => reject(this.surfaced()));
+        if (raised)
+          this.emit("error", raised);
+        this.emitClose(connection);
+      };
+      const headers = {};
+      if (!token && this.params.apiKey) {
+        headers.Authorization = this.params.apiKey;
+      }
+      if (this.internal.userAgent && true) {
+        headers["User-Agent"] = this.internal.userAgent;
+      }
+      const options2 = {};
+      if (Object.keys(headers).length > 0)
+        options2.headers = headers;
+      options2.noDelay = true;
+      let socket;
+      try {
+        socket = Object.keys(options2).length > 0 ? factory(url.toString(), options2) : factory(url.toString());
+      } catch (cause) {
+        this.error = new TextToSpeechError(`Could not open the WebSocket: ${cause instanceof Error ? cause.message : String(cause)}`, { retryable: false });
+        this.end();
+        settle2(() => reject(this.surfaced()));
+        return;
+      }
+      this.socket = socket;
+      connection.hadSocket = true;
+      socket.binaryType = "arraybuffer";
+      socket.onopen = () => this.sendPending(socket);
+      socket.onmessage = ({ data }) => {
+        connection.heardAt = Date.now();
+        const frame = parseFrame(data);
+        if (!frame)
+          return;
+        if (frame.type === "Begin") {
+          const begin = frame;
+          this.begin = begin;
+          settle2(() => resolve2(begin));
+          this.emit("begin", begin);
+          return;
+        }
+        if (frame.type === "Error") {
+          fail(errorFromFrame(frame));
+          return;
+        }
+        let event;
+        try {
+          event = readFrame(frame);
+        } catch (cause) {
+          unreadable(cause);
+          return;
+        }
+        if (event)
+          this.dispatch(event);
+      };
+      socket.onclose = ({ code: code2, reason }) => {
+        const text = typeof reason === "string" ? reason : "";
+        connection.closedWith = [code2, text];
+        let raised;
+        if (!this.stopped && code2 !== 1e3 && !this.error) {
+          raised = this.error = errorFromClose(code2, text);
+          if (this.begin)
+            raised.requestId = this.begin.id;
+        }
+        this.end();
+        settle2(() => reject(this.error ? this.surfaced() : errorFromClose(code2, text)));
+        if (raised)
+          this.emit("error", raised);
+        this.emitClose(connection);
+      };
+      socket.onerror = (event) => {
+        if (settled)
+          return;
+        this.error = errorFromHandshake(event);
+        this.end();
+        settle2(() => reject(this.surfaced()));
+      };
+    });
+  }
+  /** Applies a frame to the session's state, then calls its listener. */
+  dispatch(event) {
+    switch (event.type) {
+      case "Audio":
+        if (event.flush_id <= this.queue.cancelledBefore)
+          return;
+        if (this.listeners.audio)
+          this.emit("audio", event);
+        else {
+          this.enqueue({
+            kind: "audio",
+            flushId: event.flush_id,
+            bytes: event.audio
+          });
+        }
+        return;
+      case "FlushDone":
+        this.enqueue({ kind: "done", flushId: event.flush_id });
+        this.emit("flushDone", event);
+        return;
+      case "WordBoundaries":
+        this.emit("wordBoundaries", event);
+        return;
+      case "Cancelled": {
+        const cancelId = this.cancelIds.shift() ?? -1;
+        this.enqueue({ kind: "cancelled", cancelId });
+        this.emit("cancelled", event);
+        return;
+      }
+      case "Termination":
+        this.termination = event;
+        this.end();
+        this.emit("termination", event);
+        return;
+    }
+  }
+  /**
+   * Calls the listener of `event`. A listener that throws is logged and the
+   * session goes on: an error in the app never fails the session.
+   */
+  emit(event, ...args) {
+    const listener = this.listeners[event];
+    try {
+      listener == null ? void 0 : listener(...args);
+    } catch (error2) {
+      console.error(`TextToSpeechSession: the ${event} listener threw`, error2);
+    }
+  }
+  /**
+   * Ends the connection with `error`; returns it when it is the session's
+   * first error, for the caller to pass to the error listener.
+   */
+  fail(error2) {
+    if (this.error)
+      return void 0;
+    if (!error2.requestId && this.begin)
+      error2.requestId = this.begin.id;
+    this.error = error2;
+    this.end();
+    return error2;
+  }
+  /**
+   * Queues an item for `audio()`. While an `audio` listener receives the
+   * frames, audio is never queued, and markers are queued only for an
+   * `audio()` iteration already running, so it still ends.
+   */
+  enqueue(item) {
+    if (this.listeners.audio && (item.kind === "audio" || !this.reading)) {
+      return;
+    }
+    this.queue.push(item);
+  }
+  /** Reports a connection's close to the close listener, once. */
+  emitClose(connection) {
+    if (!connection.hadSocket || connection.closeEmitted)
+      return;
+    connection.closeEmitted = true;
+    const [code2, reason] = connection.close();
+    this.emit("close", code2, reason);
+  }
+  /**
+   * Marks the connection over: readers drain, sends refuse. It ends with the
+   * session's error, else with `cut`, the audio a `close()` stopped waiting for.
+   */
+  end(cut) {
+    var _a2;
+    const connection = this.queue;
+    if (connection.ended)
+      return;
+    connection.ended = true;
+    this.pending = [];
+    connection.error = this.error ?? cut;
+    connection.termination = this.termination;
+    this.enqueue({ kind: "closed", error: connection.error });
+    (_a2 = this.terminationResolve) == null ? void 0 : _a2.call(this);
+    this.terminationResolve = void 0;
+  }
+  releaseSocket() {
+    var _a2;
+    const socket = this.socket;
+    this.socket = void 0;
+    this.pending = [];
+    if (!socket)
+      return;
+    (_a2 = socket.removeAllListeners) == null ? void 0 : _a2.call(socket);
+    socket.onopen = () => {
+    };
+    socket.onerror = () => {
+    };
+    socket.onclose = () => {
+    };
+    socket.onmessage = () => {
+    };
+    try {
+      socket.close();
+    } catch {
+    }
+  }
+  /** Marks `error` observed when it is the session's own error, and returns it. */
+  surface(error2) {
+    if (error2 === this.error)
+      this.errorRaised = true;
+    return error2;
+  }
+  surfaced() {
+    return this.surface(this.error);
+  }
+  /** `close()` sent `Terminate` and the connection has not ended yet. */
+  get terminating() {
+    return this.queue.terminating && !this.stopped;
+  }
+  /**
+   * Sends the frames held while `socket` was opening, in order. The API reads
+   * them once it has sent `Begin`.
+   */
+  sendPending(socket) {
+    const frames = this.pending;
+    this.pending = [];
+    if (socket !== this.socket || this.stopped)
+      return;
+    try {
+      for (const frame of frames)
+        socket.send(frame);
+    } catch {
+    }
+  }
+  /**
+   * Sends `frame`, or holds it while the socket is still opening: the API
+   * reads frames sent before `Begin` once it has sent `Begin`, so text need
+   * not wait for it.
+   * @throws Error once `close()` has sent `Terminate`, since the API reads
+   * no frame after it, and when the session is not connected.
+   * @throws TextToSpeechError the error that ended the session; or, while
+   * the socket is closing and its close event has not run yet, a retryable
+   * one: a close without an `Error` frame, such as 1006 or 1011.
+   */
+  send(frame) {
+    const socket = this.socket;
+    if (this.terminating) {
+      throw new Error("The session is closing: close() was called");
+    }
+    if (socket && !this.stopped && socket.readyState === socket.OPEN) {
+      if (this.pending.length > 0)
+        this.sendPending(socket);
+      socket.send(JSON.stringify(frame));
+      return;
+    }
+    if (socket && !this.stopped && socket.readyState === CONNECTING) {
+      this.pending.push(JSON.stringify(frame));
+      return;
+    }
+    if (this.error)
+      throw this.surfaced();
+    if (socket && this.begin && !this.stopped) {
+      throw new TextToSpeechError("The connection is closing", {
+        retryable: true,
+        requestId: this.begin.id
+      });
+    }
+    throw this.notOpen();
+  }
+  /** The error of a send or a read on a session that is not connected. */
+  notOpen() {
+    if (this.error)
+      return this.surfaced();
+    if (this.abortConnect) {
+      return new Error("The session is not open: connect() is still pending; await it for the outcome");
+    }
+    if (this.queue.hadSocket) {
+      return new Error("The session is closed: close() ended it, or the API did; connect() again to open a new one");
+    }
+    return new Error("The session is not open: call connect() first");
+  }
+  limits() {
+    var _a2, _b;
+    return (_b = (_a2 = this.begin) == null ? void 0 : _a2.configuration) == null ? void 0 : _b.limits;
+  }
+  generateLimit() {
+    var _a2;
+    const limit2 = (_a2 = this.limits()) == null ? void 0 : _a2.max_generate_text_length;
+    return typeof limit2 === "number" && limit2 >= 0 ? limit2 : MAX_GENERATE_CHARS;
+  }
+  /**
+   * The unspoken characters the API holds before it ends the session with
+   * 3010, as `Begin` reports it (the API's default before `Begin`); `0` for
+   * no limit.
+   */
+  backlogLimit() {
+    if (!this.begin)
+      return DEFAULT_TEXT_MAX_BUFFER_CHARS;
+    const limits = this.limits();
+    if ((limits == null ? void 0 : limits.text_throttle_enabled) === false)
+      return 0;
+    const limit2 = limits == null ? void 0 : limits.text_max_buffer_chars;
+    return typeof limit2 === "number" && limit2 > 0 ? limit2 : 0;
+  }
+  checkPullable() {
+    if (this.listeners.audio) {
+      throw new Error("audio goes to the registered audio listener; pull with audio() or speak() only without one");
+    }
+    if (this.reading) {
+      throw new Error("one audio() iteration at a time: requests are served in order, so read them in order");
+    }
+  }
+  /**
+   * Appends `text` to the current request.
+   *
+   * Consecutive texts are joined exactly as sent, so include the spaces.
+   * The API speaks a complete sentence before `flush()` once more text has
+   * arrived after it and the request is long enough (about 200 characters,
+   * or 50 for the first sentence of text sent in several calls); a shorter
+   * request is spoken at `flush()`, which is what concludes the request.
+   * @throws RangeError for a text over one frame's limit (2,000 characters); split it.
+   * @throws Error once `close()` was called: the API would not read the text.
+   */
+  generate(text) {
+    if (typeof text !== "string")
+      throw new TypeError("text must be a string");
+    const limit2 = this.generateLimit();
+    const length = codePointLength(text);
+    if (limit2 && length > limit2) {
+      throw new RangeError(`text is ${length} characters, over the ${limit2}-character limit of one Generate frame; split it across several generate() calls`);
+    }
+    this.send({ type: "Generate", text });
+  }
+  /**
+   * Concludes the current request and returns its `flush_id`.
+   *
+   * Everything sent so far is spoken, then `FlushDone` arrives for this id.
+   * Flushes can be pipelined; the audio comes in order.
+   */
+  flush() {
+    this.send({ type: "Flush" });
+    return this.nextFlushId++;
+  }
+  /**
+   * Barge-in: stops the request in flight, drops queued requests and the
+   * text being written, and returns the `flush_id` the cancel takes.
+   *
+   * Like `flush()`, a cancel takes the id of the text being written, so the
+   * cancelled requests are those with an id up to the one returned, and the
+   * next request's id is one more. An `audio()` iteration of a cancelled
+   * request ends at once, even one waiting for its next chunk. Audio of a
+   * cancelled request that the API sent before it read the `Cancel` can
+   * still arrive; neither an `audio()` iteration nor the `audio` listener
+   * receives it. A cancel the session refuses (after `close()`, or once the
+   * connection is lost) changes nothing: the iterations go on to their own end.
+   */
+  cancel() {
+    this.send({ type: "Cancel" });
+    const cancelId = this.nextFlushId++;
+    this.cancelIds.push(cancelId);
+    this.queue.cancelledBefore = Math.max(this.queue.cancelledBefore, cancelId);
+    this.queue.wake();
+    return cancelId;
+  }
+  /**
+   * Restarts the API's idle timer (`inactivityTimeout`, 120 s by default).
+   * Send one at least once per timeout while the session waits, including
+   * while audio already received is still playing: audio arrives much faster
+   * than it plays, and the timer counts from the last frame in either
+   * direction. Otherwise the API closes the session with 3006
+   * `inactivity_timeout` (retryable). Once `close()` was called it does
+   * nothing, so a keepalive timer still running while the session drains
+   * does not throw.
+   */
+  keepAlive() {
+    if (this.terminating)
+      return;
+    this.send({ type: "KeepAlive" });
+  }
+  /**
+   * Speaks one text: `generate()`, `flush()`, then its audio.
+   *
+   * Text longer than one frame is split across frames, sent at once. The
+   * API holds a limited backlog of text it has not spoken yet (`Begin`'s
+   * `limits.text_max_buffer_chars`, 8,000 characters by default) and ends
+   * the session with a non-retryable 3010 when a burst passes it, so longer
+   * text is refused before anything is sent. The backlog counts all the
+   * session's unspoken text, so this check prevents a sure 3010 without
+   * guaranteeing success: split long text and `speak()` each part once the
+   * previous part's audio is read, or pace it with `generate()`. Returns an
+   * async iterable of the request's audio that ends at its `FlushDone`, or
+   * early if the request is cancelled.
+   * @throws RangeError for text over the backlog limit.
+   */
+  speak(text) {
+    if (typeof text !== "string")
+      throw new TypeError("text must be a string");
+    this.checkPullable();
+    const length = codePointLength(text);
+    const backlog = this.backlogLimit();
+    if (backlog && length > backlog) {
+      throw new RangeError(`text is ${length} characters, over the ${backlog} unspoken characters the API holds before it ends the session with 3010 input_rate_exceeded; split it and speak() each part once the previous part's audio is read, or pace it with generate()`);
+    }
+    const limit2 = this.generateLimit() || Math.max(length, 1);
+    for (const piece of splitCodePoints(text, limit2))
+      this.generate(piece);
+    return this.audio(this.flush());
+  }
+  /**
+   * The audio of request `flushId`: an async iterator that ends at its
+   * `FlushDone`, or early if the request is cancelled.
+   *
+   * The request is fixed when `audio()` is called, not when it is first
+   * iterated. Without `flushId` it is the request being written now, whose
+   * id the next `flush()` returns, so the iterator can be made before the
+   * first `generate()` and read while text is still being sent. Requests
+   * are served in order, so read each one once, in order, one iteration at
+   * a time. Audio is queued for pulling only while no `audio` listener is
+   * registered. The iteration rejects with a `TextToSpeechError` if the
+   * session fails before the request completes.
+   * @throws Error if the session was never connected; and, without
+   * `flushId`, once the session has ended with nothing queued for the text
+   * being written, since it can no longer be flushed on that connection.
+   * @throws RangeError for a request not flushed yet, or one an iteration
+   * already read past (its `FlushDone` was consumed by that iteration).
+   */
+  audio(flushId) {
+    const connection = this.queue;
+    if (!connection.hadSocket)
+      throw this.notOpen();
+    const id2 = flushId ?? this.nextFlushId;
+    if (flushId === void 0 && connection.ended && !connection.error && !connection.holds(id2)) {
+      throw this.notOpen();
+    }
+    if (id2 > this.nextFlushId) {
+      throw new RangeError(`flush_id ${id2} has not been flushed yet`);
+    }
+    this.checkUnread(connection, id2);
+    return this.readAudio(connection, id2);
+  }
+  checkUnread(connection, flushId) {
+    if (flushId <= connection.doneThrough) {
+      throw new RangeError(`flush_id ${flushId} is no longer readable: an iteration already read through flush_id ${connection.doneThrough}, and requests are served in order, so read each one once, in order`);
+    }
+  }
+  /** Reads request `flushId` from `connection`, until its end. */
+  async *readAudio(connection, flushId) {
+    const current = this.queue === connection;
+    if (current) {
+      this.checkPullable();
+      this.checkUnread(connection, flushId);
+      this.reading = true;
+    }
+    try {
+      for (; ; ) {
+        if (flushId <= connection.cancelledBefore)
+          return;
+        if (connection.ended && connection.size === 0) {
+          if (connection.error)
+            throw this.surface(connection.error);
+          return;
+        }
+        const item = await connection.next();
+        switch (item.kind) {
+          case "audio":
+            if (item.flushId !== flushId)
+              break;
+            if (flushId <= connection.cancelledBefore)
+              return;
+            yield item.bytes;
+            break;
+          case "done":
+            connection.doneThrough = Math.max(connection.doneThrough, item.flushId);
+            if (item.flushId === flushId)
+              return;
+            break;
+          case "cancelled":
+            if (item.cancelId >= flushId)
+              return;
+            break;
+          case "closed":
+            if (item.error)
+              throw this.surface(item.error);
+            return;
+          case "wake":
+            break;
+        }
+      }
+    } finally {
+      if (current && this.queue === connection)
+        this.reading = false;
+    }
+  }
+  /**
+   * Ends the session: `Terminate`, then the `Termination` summary.
+   *
+   * Text sent and not flushed is spoken first, and the wait lasts as long as
+   * the API keeps sending: it stops after `terminateTimeout` milliseconds
+   * without a message from the API. Then the socket is closed, the API drops
+   * the audio still to come, and an `audio()` iteration still running
+   * rejects with a retryable `TextToSpeechError`. Resolves with the summary,
+   * or `undefined` if the session had already ended or the wait stopped. A
+   * `connect()` still pending is rejected. All calls on one connection share
+   * one close: one `Terminate` is sent, and every call resolves when the
+   * connection ends; the arguments of the first call apply.
+   * @param waitForTermination - Wait for the summary before closing the socket.
+   * @param terminateTimeout - Milliseconds without a message from the API
+   * after which the wait stops; `0` waits indefinitely. Defaults to the
+   * session's `terminateTimeout`, else 35 000.
+   * @throws TextToSpeechError the session's error, when nothing else surfaced
+   * it; only the first call throws it.
+   */
+  close(waitForTermination = true, terminateTimeout = this.params.terminateTimeout ?? DEFAULT_TERMINATE_TIMEOUT_MS) {
+    const connection = this.queue;
+    if (connection.closing) {
+      return connection.closing.catch(() => connection.termination);
+    }
+    connection.closing = this.closeConnection(connection, waitForTermination, terminateTimeout);
+    return connection.closing;
+  }
+  async closeConnection(connection, waitForTermination, terminateTimeout) {
+    var _a2, _b;
+    const socket = this.socket;
+    (_a2 = this.abortConnect) == null ? void 0 : _a2.call(this, new TextToSpeechError("The session was closed before it began"));
+    if (socket && !this.stopped && socket.readyState === socket.OPEN) {
+      const ended = new Promise((resolve2) => {
+        this.terminationResolve = resolve2;
+      });
+      connection.heardAt = Date.now();
+      connection.terminating = true;
+      try {
+        socket.send(JSON.stringify({ type: "Terminate" }));
+      } catch {
+      }
+      if (waitForTermination && !await this.drained(connection, ended, terminateTimeout) && this.queue === connection) {
+        this.end(new TextToSpeechError("No Termination within the terminate timeout; the remaining audio was dropped", { retryable: true, requestId: (_b = this.begin) == null ? void 0 : _b.id }));
+      }
+    }
+    if (this.queue !== connection) {
+      return connection.termination;
+    }
+    this.end();
+    this.releaseSocket();
+    const termination = this.termination;
+    const unobserved = this.error && !this.errorRaised ? this.surfaced() : void 0;
+    this.emitClose(connection);
+    if (unobserved)
+      throw unobserved;
+    return termination;
+  }
+  /**
+   * Resolves `true` when `ended` does, or `false` once the API has sent
+   * nothing for `idleMs` milliseconds; `0` waits indefinitely.
+   */
+  drained(connection, ended, idleMs) {
+    const done = ended.then(() => true);
+    if (!(idleMs > 0))
+      return done;
+    let timer;
+    const idle = new Promise((resolve2) => {
+      const check = () => {
+        const quiet = Date.now() - connection.heardAt;
+        if (quiet >= idleMs)
+          resolve2(false);
+        else
+          timer = setTimeout(check, idleMs - quiet);
+      };
+      timer = setTimeout(check, idleMs);
+    });
+    return Promise.race([done, idle]).finally(() => clearTimeout(timer));
+  }
+}
+function requestDeadline(timeoutMs, external) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException(`no audio within ${timeoutMs} ms`, "TimeoutError")), timeoutMs);
+  const forward = () => controller.abort(external == null ? void 0 : external.reason);
+  if (external == null ? void 0 : external.aborted)
+    forward();
+  else
+    external == null ? void 0 : external.addEventListener("abort", forward, { once: true });
+  return {
+    signal: controller.signal,
+    headersArrived: () => clearTimeout(timer),
+    release: () => {
+      clearTimeout(timer);
+      external == null ? void 0 : external.removeEventListener("abort", forward);
+    }
+  };
+}
+const MAX_TIMER_MS = 2147483647;
+const unreadBodies = (() => {
+  const Registry = globalThis.FinalizationRegistry;
+  return Registry ? new Registry((release) => release()) : void 0;
+})();
+async function readWithin(reader, timeoutMs, stalled) {
+  if (!(timeoutMs > 0 && Number.isFinite(timeoutMs)))
+    return reader.read();
+  let timer;
+  const expired = new Promise((resolve2) => {
+    timer = setTimeout(() => resolve2("expired"), Math.min(timeoutMs, MAX_TIMER_MS));
+  });
+  try {
+    const result = await Promise.race([reader.read(), expired]);
+    if (result !== "expired")
+      return result;
+  } finally {
+    clearTimeout(timer);
+  }
+  await reader.cancel().catch(() => void 0);
+  throw stalled();
+}
+const ENDPOINT_SPEECH = "/v1/speech";
+const DEFAULT_TOKEN_BASE_URL = "https://token.assemblyai.com";
+const ZONE_TTS_HOST = /^(?:streaming-)?tts\.(us|eu)\.assemblyai\.com$/;
+function zoneTokenBaseUrl(ttsBaseUrl) {
+  var _a2;
+  let host = "";
+  try {
+    if (ttsBaseUrl)
+      host = new URL(ttsBaseUrl).hostname;
+  } catch {
+  }
+  const zone = (_a2 = ZONE_TTS_HOST.exec(host)) == null ? void 0 : _a2[1];
+  return zone ? `https://token.${zone}.assemblyai.com` : DEFAULT_TOKEN_BASE_URL;
+}
+const DEFAULT_STREAM_TIMEOUT_MS = 3e4;
+const DEFAULT_READ_TIMEOUT_MS = 3e4;
+const DEFAULT_SYNTHESIZE_TIMEOUT_MS = 61e4;
+function fastApiDetail(detail) {
+  if (typeof detail === "string")
+    return { text: detail || void 0 };
+  if (!Array.isArray(detail))
+    return {};
+  let param;
+  const parts = detail.flatMap((entry, index) => {
+    if (!entry || typeof entry !== "object")
+      return [];
+    const { loc, msg } = entry;
+    const field = Array.isArray(loc) && loc.length > 0 ? String(loc[loc.length - 1]) : void 0;
+    if (index === 0 && Array.isArray(loc) && loc.length > 1)
+      param = field;
+    const part = [field, typeof msg === "string" ? msg : void 0].filter(Boolean).join(": ");
+    return part ? [part] : [];
+  });
+  return { text: parts.join("; ") || void 0, param };
+}
+async function speechErrorFromResponse(response) {
+  var _a2;
+  const status = response.status;
+  const requestId = response.headers.get("x-request-id") ?? void 0;
+  const retryAfterHeader = response.headers.get("retry-after");
+  let retryAfter = retryAfterHeader ? Number(retryAfterHeader) : void 0;
+  if (retryAfter !== void 0 && !Number.isFinite(retryAfter))
+    retryAfter = void 0;
+  let body;
+  if ((_a2 = response.headers.get("content-type")) == null ? void 0 : _a2.startsWith("application/json")) {
+    try {
+      const parsed = await response.json();
+      if (parsed && typeof parsed === "object")
+        body = parsed;
+    } catch {
+      body = void 0;
+    }
+  }
+  if (body) {
+    const detail = fastApiDetail(body.detail);
+    const message = typeof body.message === "string" && body.message || typeof body.error === "string" && body.error || detail.text || `text-to-speech request failed with status ${status}`;
+    const hint = body.retry_after_seconds;
+    if (typeof hint === "number")
+      retryAfter = Math.ceil(hint);
+    return new TextToSpeechError(message, {
+      status,
+      errorCode: typeof body.code === "string" ? body.code : void 0,
+      param: typeof body.param === "string" ? body.param : detail.param,
+      requestId: typeof body.request_id === "string" ? body.request_id : requestId,
+      retryable: typeof body.retryable === "boolean" ? body.retryable : RETRYABLE_STATUSES.has(status),
+      retryAfter,
+      errors: Array.isArray(body.errors) ? body.errors : void 0,
+      body
+    });
+  }
+  const text = (await response.text().catch(() => "")).trim();
+  return new TextToSpeechError(`text-to-speech request failed with status ${status}${text ? `: ${text.slice(0, 200)}` : ""}`, {
+    status,
+    requestId,
+    retryable: RETRYABLE_STATUSES.has(status),
+    retryAfter
+  });
+}
+function intHeader(headers, name) {
+  const value = headers.get(name);
+  if (value === null || !/^\s*\d+\s*$/.test(value))
+    return void 0;
+  return Number(value);
+}
+function textToSpeechResponseInfo(headers) {
+  var _a2;
+  const unknownParams = (_a2 = headers.get("x-tts-unknown-params")) == null ? void 0 : _a2.split(",").map((name) => name.trim()).filter(Boolean);
+  return {
+    requestId: headers.get("x-request-id") ?? void 0,
+    region: headers.get("x-tts-region") ?? void 0,
+    model: headers.get("x-tts-model") ?? void 0,
+    voiceId: headers.get("x-tts-voice-id") ?? void 0,
+    language: headers.get("x-tts-language") ?? void 0,
+    encoding: headers.get("x-tts-encoding") ?? void 0,
+    sampleRate: intHeader(headers, "x-tts-sample-rate"),
+    container: headers.get("x-tts-container") ?? void 0,
+    bitRate: intHeader(headers, "x-tts-bit-rate"),
+    contentType: headers.get("content-type") ?? void 0,
+    voiceExpiresAt: intHeader(headers, "x-tts-voice-expires-at"),
+    billedCharacters: intHeader(headers, "x-tts-billed-characters"),
+    audioDurationMs: intHeader(headers, "x-tts-audio-duration-ms"),
+    unknownParams: (unknownParams == null ? void 0 : unknownParams.length) ? unknownParams : void 0
+  };
+}
+let warnedUnknownParams = false;
+function warnUnknownParams(info) {
+  if (warnedUnknownParams || !info.unknownParams)
+    return;
+  warnedUnknownParams = true;
+  console.warn(`TextToSpeechService: the API ignored unknown request fields: ${info.unknownParams.join(", ")}. Request fields are snake_case, such as sample_rate; see unknownParams on the response.`);
+}
+const REQUEST_FIELD_ALIASES = [
+  ["voiceId", "voice_id"],
+  ["modelId", "model_id"],
+  ["sampleRate", "sample_rate"],
+  ["bitRate", "bit_rate"],
+  ["extendBiometricConsent", "extend_biometric_consent"]
+];
+let warnedAliases = false;
+let warnedAliasConflicts = false;
+function speechBody(request, stream) {
+  const given = (value) => value !== void 0 && value !== null;
+  const body = { ...request };
+  const mapped = [];
+  const conflicts = [];
+  for (const [alias, field] of REQUEST_FIELD_ALIASES) {
+    const value = body[alias];
+    delete body[alias];
+    if (!given(value))
+      continue;
+    if (!given(body[field]) || body[field] === value) {
+      body[field] = value;
+      mapped.push(`${alias} as ${field}`);
+    } else {
+      conflicts.push(`${field} and ${alias}`);
+    }
+  }
+  if (mapped.length > 0 && !warnedAliases) {
+    warnedAliases = true;
+    console.warn(`TextToSpeechService: request fields are snake_case; sent ${mapped.join(", ")}.`);
+  }
+  if (conflicts.length > 0 && !warnedAliasConflicts) {
+    warnedAliasConflicts = true;
+    console.warn(`TextToSpeechService: the request gave ${conflicts.join(", ")} different values; sent the snake_case value and ignored the camelCase one.`);
+  }
+  return JSON.stringify({ ...body, stream });
+}
+class TextToSpeechStream {
+  constructor(info, body, options = {}) {
+    this.info = info;
+    this.body = body;
+    this.signal = options.signal;
+  }
+  async *[Symbol.asyncIterator]() {
+    const reader = this.reader = this.body.getReader();
+    const signal = this.signal;
+    let finished = false;
+    try {
+      for (; ; ) {
+        if (signal == null ? void 0 : signal.aborted)
+          throw signal.reason;
+        let result;
+        try {
+          result = await reader.read();
+        } catch (error2) {
+          if (signal == null ? void 0 : signal.aborted)
+            throw signal.reason;
+          finished = true;
+          if (error2 instanceof TextToSpeechError)
+            throw error2;
+          throw new TextToSpeechError("The response was cut before the audio was complete. Retry the request.", { status: 200, requestId: this.info.requestId, retryable: true });
+        }
+        if (result.done) {
+          finished = true;
+          return;
+        }
+        if (result.value.byteLength > 0)
+          yield result.value;
+      }
+    } finally {
+      if (!finished)
+        await reader.cancel().catch(() => void 0);
+      reader.releaseLock();
+      if (this.reader === reader)
+        this.reader = void 0;
+    }
+  }
+  /** Reads the rest of the audio and returns it. */
+  async bytes() {
+    const chunks = [];
+    for await (const chunk of this)
+      chunks.push(chunk);
+    let size = 0;
+    for (const chunk of chunks)
+      size += chunk.byteLength;
+    const out2 = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out2.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out2;
+  }
+  /**
+   * Stops reading and releases the connection. Safe to call from outside a
+   * running `for await` (a barge-in callback): the loop then ends after the
+   * chunk it holds. When you read `body` with your own reader, cancel that
+   * reader instead.
+   */
+  async cancel() {
+    await (this.reader ?? this.body).cancel().catch(() => void 0);
+  }
+}
+class TextToSpeechService extends BaseService {
+  constructor(params) {
+    super(params);
+    this.serviceParams = params;
+  }
+  /**
+   * Speaks `request.text` and returns the complete audio.
+   *
+   * Nothing is sent back until the audio is complete, so a long text takes
+   * several seconds and an API failure is always a `TextToSpeechError`,
+   * never a cut response.
+   *
+   * On Node, the built-in `fetch` waits at most 300 seconds for the response
+   * headers (undici's `headersTimeout`), whatever `options.timeout` says. For
+   * longer requests use `stream()`, or raise that limit with
+   * `setGlobalDispatcher(new Agent({ headersTimeout: 610_000 }))` from the
+   * `undici` package.
+   * @throws TextToSpeechError on any API refusal. A network failure or a
+   * timeout rejects with the runtime's own error instead: a `TypeError`, a
+   * `DOMException` named `TimeoutError` once `options.timeout` passes, or the
+   * reason of `options.signal` (an `AbortError` unless you gave another).
+   */
+  async synthesize(request, options = {}) {
+    const deadline = requestDeadline(options.timeout ?? DEFAULT_SYNTHESIZE_TIMEOUT_MS, options.signal);
+    try {
+      const response = await this.fetchResponse(ENDPOINT_SPEECH, {
+        method: "POST",
+        body: speechBody(request, false),
+        signal: deadline.signal
+      });
+      if (!response.ok)
+        throw await speechErrorFromResponse(response);
+      const audio = new Uint8Array(await response.arrayBuffer());
+      const info = textToSpeechResponseInfo(response.headers);
+      warnUnknownParams(info);
+      return { ...info, audio };
+    } finally {
+      deadline.release();
+    }
+  }
+  /**
+   * Speaks `request.text` and returns the audio as it is generated.
+   *
+   * Resolves once the API has sent the first audio. The API commits to `200`
+   * then, so a later failure cuts the body and the iteration throws. So does
+   * a body that sends nothing for `options.readTimeout` (30 000 ms by
+   * default) while the iteration waits for audio; the connection is then
+   * released. `options.signal` keeps covering the body: aborting it stops
+   * the download. A stream dropped before its end without `cancel()` keeps
+   * its connection until it is garbage-collected, so cancel one you will
+   * not read.
+   *
+   * The audio comes as a web `ReadableStream`, so the runtime needs a global
+   * `ReadableStream` (React Native has none without a polyfill). Without
+   * one, `stream()` rejects before sending anything; use `synthesize()`
+   * there. A runtime with `ReadableStream` whose `fetch` gives no streamed
+   * body gets the whole audio as one chunk once it has all arrived.
+   * @throws TextToSpeechError if the API refuses the request before any audio,
+   * or, with `retryable: false` and before any request, if the runtime has
+   * no global `ReadableStream`.
+   * A network failure or a timeout rejects with the runtime's own error
+   * instead: a `TypeError`, a `DOMException` named `TimeoutError` once
+   * `options.timeout` passes, or the reason of `options.signal`.
+   */
+  async stream(request, options = {}) {
+    if (typeof ReadableStream !== "function") {
+      throw new TextToSpeechError("stream() needs web streams (a global ReadableStream), which this runtime does not have. Use synthesize() to get the whole audio, or install a ReadableStream polyfill.", { retryable: false });
+    }
+    const deadline = requestDeadline(options.timeout ?? DEFAULT_STREAM_TIMEOUT_MS, options.signal);
+    let response;
+    try {
+      response = await this.fetchResponse(ENDPOINT_SPEECH, {
+        method: "POST",
+        body: speechBody(request, true),
+        signal: deadline.signal
+      });
+    } catch (error2) {
+      deadline.release();
+      throw error2;
+    }
+    deadline.headersArrived();
+    if (!response.ok) {
+      try {
+        throw await speechErrorFromResponse(response);
+      } finally {
+        deadline.release();
+      }
+    }
+    const info = textToSpeechResponseInfo(response.headers);
+    warnUnknownParams(info);
+    if (!response.body || typeof response.body.getReader !== "function") {
+      let bytes;
+      try {
+        bytes = new Uint8Array(await response.arrayBuffer());
+      } finally {
+        deadline.release();
+      }
+      const body2 = new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes);
+          controller.close();
+        }
+      });
+      return new TextToSpeechStream(info, body2, { signal: options.signal });
+    }
+    const reader = response.body.getReader();
+    const readTimeout = options.readTimeout ?? DEFAULT_READ_TIMEOUT_MS;
+    const stalled = () => new TextToSpeechError(`The response was cut before the audio was complete: no audio for ${readTimeout} ms. Retry the request.`, { status: 200, requestId: info.requestId, retryable: true });
+    const registration = {};
+    const ended = () => {
+      unreadBodies == null ? void 0 : unreadBodies.unregister(registration);
+      deadline.release();
+    };
+    const body = new ReadableStream({
+      async pull(controller) {
+        let result;
+        try {
+          result = await readWithin(reader, readTimeout, stalled);
+        } catch (error2) {
+          ended();
+          throw error2;
+        }
+        if (result.done) {
+          ended();
+          controller.close();
+        } else
+          controller.enqueue(result.value);
+      },
+      cancel: (reason) => {
+        ended();
+        return reader.cancel(reason);
+      }
+    }, { highWaterMark: 0 });
+    const releaseUnread = () => {
+      deadline.release();
+      reader.cancel().catch(() => void 0);
+    };
+    unreadBodies == null ? void 0 : unreadBodies.register(body, releaseUnread, registration);
+    return new TextToSpeechStream(info, body, { signal: options.signal });
+  }
+  /**
+   * Creates a WebSocket session; nothing connects until `connect()`.
+   *
+   * The client's API key is used when `params` has neither `token` nor
+   * `apiKey`; the session host follows the client's `ttsBaseUrl` unless
+   * `websocketBaseUrl` is given. In a browser, open the session with
+   * `new TextToSpeechSession({ token })` instead, so the page needs no client
+   * and no API key.
+   */
+  session(params = {}) {
+    const sessionParams = { ...params };
+    if (!sessionParams.token && !sessionParams.apiKey) {
+      sessionParams.apiKey = this.serviceParams.apiKey;
+    }
+    if (!sessionParams.websocketBaseUrl && this.serviceParams.baseUrl) {
+      const base = new URL(this.serviceParams.baseUrl);
+      base.protocol = base.protocol === "http:" ? "ws:" : "wss:";
+      base.pathname = base.pathname.replace(/\/$/, "") + "/v1/ws";
+      sessionParams.websocketBaseUrl = base.toString();
+    }
+    return new TextToSpeechSession(sessionParams, {
+      userAgent: this.userAgent
+    });
+  }
+  /**
+   * Mints a temporary token for a session or an HTTP request made from a
+   * user's device, where the API key must not go. Call this server-side,
+   * once per connection (reconnects included) and per HTTP request.
+   *
+   * The token is minted on the token host of the client's zone:
+   * `https://token.eu.assemblyai.com` when `ttsBaseUrl` is
+   * `https://tts.eu.assemblyai.com`, `https://token.us.assemblyai.com` when
+   * it is `https://tts.us.assemblyai.com` (the default), and
+   * `https://token.assemblyai.com` for any other host. A token works in
+   * every zone.
+   * @param options.tokenBaseUrl - The token host to use instead.
+   * @throws TextToSpeechError if the token service refuses the request; its
+   * message is the service's reason, such as `Invalid API key`.
+   */
+  async createTemporaryToken(params, options = {}) {
+    const search = new URLSearchParams({ product: "tts" });
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== void 0 && value !== null)
+        search.append(key, String(value));
+    });
+    const base = (options.tokenBaseUrl ?? zoneTokenBaseUrl(this.serviceParams.baseUrl)).replace(/\/$/, "");
+    const response = await this.fetchResponse(`${base}/v1/token?${search.toString()}`, {
+      method: "GET"
+    });
+    if (!response.ok)
+      throw await speechErrorFromResponse(response);
+    const data = await response.json();
+    return data.token;
+  }
+}
+const RealtimeErrorType = {
+  BadSampleRate: 4e3,
+  AuthFailed: 4001,
+  InsufficientFunds: 4002,
+  FreeTierUser: 4003,
+  NonexistentSessionId: 4004,
+  SessionExpired: 4008,
+  ClosedSession: 4010,
+  RateLimited: 4029,
+  UniqueSessionViolation: 4030,
+  SessionTimeout: 4031,
+  AudioTooShort: 4032,
+  AudioTooLong: 4033,
+  AudioTooSmallToTranscode: 4034,
+  /**
+   * @deprecated Don't use
+   */
+  BadJson: 4100,
+  BadSchema: 4101,
+  TooManyStreams: 4102,
+  Reconnected: 4103,
+  /**
+   * @deprecated Don't use
+   */
+  ReconnectAttemptsExhausted: 1013,
+  WordBoostParameterParsingFailed: 4104
+};
+const RealtimeErrorMessages = {
+  [RealtimeErrorType.BadSampleRate]: "Sample rate must be a positive integer",
+  [RealtimeErrorType.AuthFailed]: "Not Authorized",
+  [RealtimeErrorType.InsufficientFunds]: "Insufficient funds",
+  [RealtimeErrorType.FreeTierUser]: "This feature is paid-only and requires you to add a credit card. Please visit https://app.assemblyai.com/ to add a credit card to your account.",
+  [RealtimeErrorType.NonexistentSessionId]: "Session ID does not exist",
+  [RealtimeErrorType.SessionExpired]: "Session has expired",
+  [RealtimeErrorType.ClosedSession]: "Session is closed",
+  [RealtimeErrorType.RateLimited]: "Rate limited",
+  [RealtimeErrorType.UniqueSessionViolation]: "Unique session violation",
+  [RealtimeErrorType.SessionTimeout]: "Session Timeout",
+  [RealtimeErrorType.AudioTooShort]: "Audio too short",
+  [RealtimeErrorType.AudioTooLong]: "Audio too long",
+  [RealtimeErrorType.AudioTooSmallToTranscode]: "Audio too small to transcode",
+  [RealtimeErrorType.BadJson]: "Bad JSON",
+  [RealtimeErrorType.BadSchema]: "Bad schema",
+  [RealtimeErrorType.TooManyStreams]: "Too many streams",
+  [RealtimeErrorType.Reconnected]: "This session has been reconnected. This WebSocket is no longer valid.",
+  [RealtimeErrorType.ReconnectAttemptsExhausted]: "Reconnect attempts exhausted",
+  [RealtimeErrorType.WordBoostParameterParsingFailed]: "Could not parse word boost parameter"
+};
+class RealtimeError extends Error {
+}
+const StreamingErrorType = {
+  BadSampleRate: 4e3,
+  AuthFailed: 4001,
+  InsufficientFunds: 4002,
+  FreeTierUser: 4003,
+  NonexistentSessionId: 4004,
+  SessionExpired: 4008,
+  ClosedSession: 4010,
+  RateLimited: 4029,
+  UniqueSessionViolation: 4030,
+  SessionTimeout: 4031,
+  AudioTooShort: 4032,
+  AudioTooLong: 4033,
+  AudioTooSmallToTranscode: 4034,
+  BadSchema: 4101,
+  TooManyStreams: 4102,
+  Reconnected: 4103,
+  ServerError: 3005,
+  InputValidationError: 3006,
+  AudioChunkDurationViolation: 3007,
+  MaxSessionDurationExceeded: 3008,
+  ConcurrencyLimitExceeded: 3009
+};
+const StreamingErrorMessages = {
+  [StreamingErrorType.ServerError]: "Server error",
+  [StreamingErrorType.InputValidationError]: "Input validation error",
+  [StreamingErrorType.AudioChunkDurationViolation]: "Audio chunk duration violation",
+  [StreamingErrorType.MaxSessionDurationExceeded]: "Session expired: maximum session duration exceeded",
+  [StreamingErrorType.ConcurrencyLimitExceeded]: "Too many concurrent sessions",
+  [StreamingErrorType.BadSampleRate]: "Sample rate must be a positive integer",
+  [StreamingErrorType.AuthFailed]: "Not Authorized",
+  [StreamingErrorType.InsufficientFunds]: "Insufficient funds",
+  [StreamingErrorType.FreeTierUser]: "This feature is paid-only and requires you to add a credit card. Please visit https://app.assemblyai.com/ to add a credit card to your account.",
+  [StreamingErrorType.NonexistentSessionId]: "Session ID does not exist",
+  [StreamingErrorType.SessionExpired]: "Session has expired",
+  [StreamingErrorType.ClosedSession]: "Session is closed",
+  [StreamingErrorType.RateLimited]: "Rate limited",
+  [StreamingErrorType.UniqueSessionViolation]: "Unique session violation",
+  [StreamingErrorType.SessionTimeout]: "Session Timeout",
+  [StreamingErrorType.AudioTooShort]: "Audio too short",
+  [StreamingErrorType.AudioTooLong]: "Audio too long",
+  [StreamingErrorType.AudioTooSmallToTranscode]: "Audio too small to transcode",
+  [StreamingErrorType.BadSchema]: "Bad schema",
+  [StreamingErrorType.TooManyStreams]: "Too many streams",
+  [StreamingErrorType.Reconnected]: "This session has been reconnected. This WebSocket is no longer valid."
+};
+class StreamingError extends Error {
+}
+const defaultRealtimeUrl = "wss://api.assemblyai.com/v2/realtime/ws";
+const forceEndOfUtteranceMessage = `{"force_end_utterance":true}`;
+const terminateSessionMessage$1 = `{"terminate_session":true}`;
+const DEFAULT_TERMINATION_TIMEOUT_MS$1 = 5e3;
+class RealtimeTranscriber {
+  /**
+   * Create a new RealtimeTranscriber.
+   * @param params - Parameters to configure the RealtimeTranscriber
+   */
+  constructor(params) {
+    this.listeners = {};
+    this.realtimeUrl = params.realtimeUrl ?? defaultRealtimeUrl;
+    this.sampleRate = params.sampleRate ?? 16e3;
+    this.wordBoost = params.wordBoost;
+    this.encoding = params.encoding;
+    this.endUtteranceSilenceThreshold = params.endUtteranceSilenceThreshold;
+    this.disablePartialTranscripts = params.disablePartialTranscripts;
+    if ("token" in params && params.token)
+      this.token = params.token;
+    if ("apiKey" in params && params.apiKey)
+      this.apiKey = params.apiKey;
+    if (!(this.token || this.apiKey)) {
+      throw new Error("API key or temporary token is required.");
+    }
+  }
+  connectionUrl() {
+    const url = new URL(this.realtimeUrl);
+    if (url.protocol !== "wss:") {
+      throw new Error("Invalid protocol, must be wss");
+    }
+    const searchParams = new URLSearchParams();
+    if (this.token) {
+      searchParams.set("token", this.token);
+    }
+    searchParams.set("sample_rate", this.sampleRate.toString());
+    if (this.wordBoost && this.wordBoost.length > 0) {
+      searchParams.set("word_boost", JSON.stringify(this.wordBoost));
+    }
+    if (this.encoding) {
+      searchParams.set("encoding", this.encoding);
+    }
+    searchParams.set("enable_extra_session_information", "true");
+    if (this.disablePartialTranscripts) {
+      searchParams.set("disable_partial_transcripts", this.disablePartialTranscripts.toString());
+    }
+    url.search = searchParams.toString();
+    return url;
+  }
+  /**
+   * Add a listener for an event.
+   * @param event - The event to listen for.
+   * @param listener - The function to call when the event is emitted.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  on(event, listener) {
+    this.listeners[event] = listener;
+  }
+  /**
+   * Connect to the server and begin a new session.
+   * @returns A promise that resolves when the connection is established and the session begins.
+   */
+  connect() {
+    return new Promise((resolve2, reject) => {
+      if (this.socket) {
+        throw new Error("Already connected");
+      }
+      this.connectReject = reject;
+      const url = this.connectionUrl();
+      if (this.token) {
+        this.socket = factory(url.toString());
+      } else {
+        this.socket = factory(url.toString(), {
+          headers: { Authorization: this.apiKey }
+        });
+      }
+      this.socket.binaryType = "arraybuffer";
+      this.socket.onopen = () => {
+        if (this.endUtteranceSilenceThreshold === void 0 || this.endUtteranceSilenceThreshold === null) {
+          return;
+        }
+        this.configureEndUtteranceSilenceThreshold(this.endUtteranceSilenceThreshold);
+      };
+      this.socket.onclose = ({ code: code2, reason }) => {
+        var _a2, _b;
+        if (!reason) {
+          if (code2 in RealtimeErrorMessages) {
+            reason = RealtimeErrorMessages[code2];
+          }
+        }
+        this.resolveSessionTermination();
+        const rejectConnect = this.connectReject;
+        if (rejectConnect) {
+          this.connectReject = void 0;
+          this.discardPendingSocket();
+          rejectConnect(new Error(`Realtime connection closed before session started: ${code2} ${reason ?? ""}`.trim()));
+        }
+        (_b = (_a2 = this.listeners).close) == null ? void 0 : _b.call(_a2, code2, reason);
+      };
+      this.socket.onerror = (event) => {
+        var _a2, _b;
+        const error2 = event.error ? event.error : new Error(event.message);
+        const rejectConnect = this.connectReject;
+        if (rejectConnect) {
+          this.connectReject = void 0;
+          this.discardPendingSocket();
+          rejectConnect(error2);
+        }
+        (_b = (_a2 = this.listeners).error) == null ? void 0 : _b.call(_a2, error2);
+      };
+      this.socket.onmessage = ({ data }) => {
+        var _a2, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;
+        const message = JSON.parse(data.toString());
+        if ("error" in message) {
+          (_b = (_a2 = this.listeners).error) == null ? void 0 : _b.call(_a2, new RealtimeError(message.error));
+          return;
+        }
+        switch (message.message_type) {
+          case "SessionBegins": {
+            const openObject = {
+              sessionId: message.session_id,
+              expiresAt: new Date(message.expires_at)
+            };
+            this.connectReject = void 0;
+            resolve2(openObject);
+            (_d = (_c = this.listeners).open) == null ? void 0 : _d.call(_c, openObject);
+            break;
+          }
+          case "PartialTranscript": {
+            message.created = new Date(message.created);
+            (_f = (_e = this.listeners).transcript) == null ? void 0 : _f.call(_e, message);
+            (_h = (_g = this.listeners)["transcript.partial"]) == null ? void 0 : _h.call(_g, message);
+            break;
+          }
+          case "FinalTranscript": {
+            message.created = new Date(message.created);
+            (_j = (_i = this.listeners).transcript) == null ? void 0 : _j.call(_i, message);
+            (_l = (_k = this.listeners)["transcript.final"]) == null ? void 0 : _l.call(_k, message);
+            break;
+          }
+          case "SessionInformation": {
+            (_n = (_m = this.listeners).session_information) == null ? void 0 : _n.call(_m, message);
+            break;
+          }
+          case "SessionTerminated": {
+            this.resolveSessionTermination();
+            break;
+          }
+        }
+      };
+    });
+  }
+  /**
+   * Send audio data to the server.
+   * @param audio - The audio data to send to the server.
+   */
+  sendAudio(audio) {
+    this.send(audio);
+  }
+  /**
+   * Create a writable stream that can be used to send audio data to the server.
+   * @returns A writable stream that can be used to send audio data to the server.
+   */
+  stream() {
+    return new WritableStream$1({
+      write: (chunk) => {
+        this.sendAudio(chunk);
+      }
+    });
+  }
+  /**
+   * Manually end an utterance
+   */
+  forceEndUtterance() {
+    this.send(forceEndOfUtteranceMessage);
+  }
+  /**
+   * Configure the threshold for how long to wait before ending an utterance. Default is 700ms.
+   * @param threshold - The duration of the end utterance silence threshold in milliseconds.
+   * This value must be an integer between 0 and 20_000.
+   */
+  configureEndUtteranceSilenceThreshold(threshold) {
+    this.send(`{"end_utterance_silence_threshold":${threshold}}`);
+  }
+  send(data) {
+    if (!this.socket || this.socket.readyState !== this.socket.OPEN) {
+      throw new Error("Socket is not open for communication");
+    }
+    this.socket.send(data);
+  }
+  /**
+   * Releases a `close()` that is waiting for the session to terminate.
+   *
+   * Called from the `SessionTerminated` message and from `onclose`. Without the
+   * `onclose` call, a socket that dies without that message leaves `close()`
+   * awaiting forever.
+   */
+  resolveSessionTermination() {
+    const resolve2 = this.sessionTerminatedResolve;
+    this.sessionTerminatedResolve = void 0;
+    resolve2 == null ? void 0 : resolve2();
+  }
+  /** Tear down a half-open socket from a failed connection attempt. */
+  discardPendingSocket() {
+    if (!this.socket)
+      return;
+    try {
+      if (this.socket.removeAllListeners) {
+        this.socket.removeAllListeners();
+        this.socket.onerror = () => {
+        };
+      }
+      this.socket.close();
+    } catch {
+    }
+    this.socket = void 0;
+  }
+  /** Awaits the session-termination message, bounded by `timeoutMs`. */
+  async waitForTermination(sessionTerminated, timeoutMs) {
+    if (timeoutMs <= 0) {
+      await sessionTerminated;
+      return;
+    }
+    let timer;
+    try {
+      await Promise.race([
+        sessionTerminated,
+        new Promise((resolve2) => {
+          timer = setTimeout(resolve2, timeoutMs);
+        })
+      ]);
+    } finally {
+      if (timer)
+        clearTimeout(timer);
+      this.sessionTerminatedResolve = void 0;
+    }
+  }
+  /**
+   * Close the connection to the server.
+   * @param waitForSessionTermination - If true, the method will wait for the session to be terminated before closing the connection.
+   * While waiting for the session to be terminated, you will receive the final transcript and session information.
+   * @param terminationTimeout - How long to wait for that message, in
+   * milliseconds. `0` waits indefinitely. The socket closes either way.
+   */
+  async close(waitForSessionTermination = true, terminationTimeout = DEFAULT_TERMINATION_TIMEOUT_MS$1) {
+    var _a2;
+    if (this.socket) {
+      if (this.socket.readyState === this.socket.OPEN) {
+        if (waitForSessionTermination) {
+          const sessionTerminatedPromise = new Promise((resolve2) => {
+            this.sessionTerminatedResolve = resolve2;
+          });
+          this.socket.send(terminateSessionMessage$1);
+          await this.waitForTermination(sessionTerminatedPromise, terminationTimeout);
+        } else {
+          this.socket.send(terminateSessionMessage$1);
+        }
+      }
+      if ((_a2 = this.socket) == null ? void 0 : _a2.removeAllListeners) {
+        this.socket.removeAllListeners();
+        this.socket.onerror = () => {
+        };
+      }
+      this.socket.close();
+    }
+    this.listeners = {};
+    this.socket = void 0;
+  }
+}
+class RealtimeTranscriberFactory extends BaseService {
+  constructor(params) {
+    super(params);
+    this.rtFactoryParams = params;
+  }
+  /**
+   * @deprecated Use transcriber(...) instead
+   */
+  createService(params) {
+    return this.transcriber(params);
+  }
+  transcriber(params) {
+    const serviceParams = { ...params };
+    if (!serviceParams.token && !serviceParams.apiKey) {
+      serviceParams.apiKey = this.rtFactoryParams.apiKey;
+    }
+    return new RealtimeTranscriber(serviceParams);
+  }
+  async createTemporaryToken(params) {
+    const data = await this.fetchJson("/v2/realtime/token", {
+      method: "POST",
+      body: JSON.stringify(params)
+    });
+    return data.token;
+  }
+}
+class TranscriptService extends BaseService {
+  constructor(params, files) {
+    super(params);
+    this.files = files;
+  }
+  /**
+   * Transcribe an audio file. This will create a transcript and wait until the transcript status is "completed" or "error".
+   * @param params - The parameters to transcribe an audio file.
+   * @param options - The options to transcribe an audio file.
+   * @returns A promise that resolves to the transcript. The transcript status is "completed" or "error".
+   */
+  async transcribe(params, options) {
+    const transcript = await this.submit(params);
+    return await this.waitUntilReady(transcript.id, options);
+  }
+  /**
+   * Submits a transcription job for an audio file. This will not wait until the transcript status is "completed" or "error".
+   * @param params - The parameters to start the transcription of an audio file.
+   * @returns A promise that resolves to the queued transcript.
+   */
+  async submit(params) {
+    let audioUrl;
+    let transcriptParams = void 0;
+    if ("audio" in params) {
+      const { audio, ...audioTranscriptParams } = params;
+      if (typeof audio === "string") {
+        const path2 = getPath(audio);
+        if (path2 !== null) {
+          audioUrl = await this.files.upload(path2);
+        } else {
+          if (audio.startsWith("data:")) {
+            audioUrl = await this.files.upload(audio);
+          } else {
+            audioUrl = audio;
+          }
+        }
+      } else {
+        audioUrl = await this.files.upload(audio);
+      }
+      transcriptParams = { ...audioTranscriptParams, audio_url: audioUrl };
+    } else {
+      transcriptParams = params;
+    }
+    const data = await this.fetchJson("/v2/transcript", {
+      method: "POST",
+      body: JSON.stringify(transcriptParams)
+    });
+    return data;
+  }
+  /**
+   * Create a transcript.
+   * @param params - The parameters to create a transcript.
+   * @param options - The options used for creating the new transcript.
+   * @returns A promise that resolves to the transcript.
+   * @deprecated Use `transcribe` instead to transcribe a audio file that includes polling, or `submit` to transcribe a audio file without polling.
+   */
+  async create(params, options) {
+    const path2 = getPath(params.audio_url);
+    if (path2 !== null) {
+      const uploadUrl = await this.files.upload(path2);
+      params.audio_url = uploadUrl;
+    }
+    const data = await this.fetchJson("/v2/transcript", {
+      method: "POST",
+      body: JSON.stringify(params)
+    });
+    if ((options == null ? void 0 : options.poll) ?? true) {
+      return await this.waitUntilReady(data.id, options);
+    }
+    return data;
+  }
+  /**
+   * Wait until the transcript ready, either the status is "completed" or "error".
+   * @param transcriptId - The ID of the transcript.
+   * @param options - The options to wait until the transcript is ready.
+   * @returns A promise that resolves to the transcript. The transcript status is "completed" or "error".
+   */
+  async waitUntilReady(transcriptId, options) {
+    const pollingInterval = (options == null ? void 0 : options.pollingInterval) ?? 3e3;
+    const pollingTimeout = (options == null ? void 0 : options.pollingTimeout) ?? -1;
+    const startTime = Date.now();
+    while (true) {
+      const transcript = await this.get(transcriptId);
+      if (transcript.status === "completed" || transcript.status === "error") {
+        return transcript;
+      } else if (pollingTimeout > 0 && Date.now() - startTime > pollingTimeout) {
+        throw new Error("Polling timeout");
+      } else {
+        await new Promise((resolve2) => setTimeout(resolve2, pollingInterval));
+      }
+    }
+  }
+  /**
+   * Retrieve a transcript.
+   * @param id - The identifier of the transcript.
+   * @returns A promise that resolves to the transcript.
+   */
+  get(id2) {
+    return this.fetchJson(`/v2/transcript/${id2}`);
+  }
+  /**
+   * Retrieves a page of transcript listings.
+   * @param params - The parameters to filter the transcript list by, or the URL to retrieve the transcript list from.
+   */
+  async list(params) {
+    let url = "/v2/transcript";
+    if (typeof params === "string") {
+      url = params;
+    } else if (params) {
+      url = `${url}?${new URLSearchParams(Object.keys(params).map((key) => {
+        var _a2;
+        return [
+          key,
+          ((_a2 = params[key]) == null ? void 0 : _a2.toString()) || ""
+        ];
+      }))}`;
+    }
+    const data = await this.fetchJson(url);
+    for (const transcriptListItem of data.transcripts) {
+      transcriptListItem.created = new Date(transcriptListItem.created);
+      if (transcriptListItem.completed) {
+        transcriptListItem.completed = new Date(transcriptListItem.completed);
+      }
+    }
+    return data;
+  }
+  /**
+   * Delete a transcript
+   * @param id - The identifier of the transcript.
+   * @returns A promise that resolves to the transcript.
+   */
+  delete(id2) {
+    return this.fetchJson(`/v2/transcript/${id2}`, { method: "DELETE" });
+  }
+  /**
+   * Search through the transcript for a specific set of keywords.
+   * You can search for individual words, numbers, or phrases containing up to five words or numbers.
+   * @param id - The identifier of the transcript.
+   * @param words - Keywords to search for.
+   * @returns A promise that resolves to the sentences.
+   */
+  wordSearch(id2, words) {
+    const params = new URLSearchParams({ words: words.join(",") });
+    return this.fetchJson(`/v2/transcript/${id2}/word-search?${params.toString()}`);
+  }
+  /**
+   * Retrieve all sentences of a transcript.
+   * @param id - The identifier of the transcript.
+   * @returns A promise that resolves to the sentences.
+   */
+  sentences(id2) {
+    return this.fetchJson(`/v2/transcript/${id2}/sentences`);
+  }
+  /**
+   * Retrieve all paragraphs of a transcript.
+   * @param id - The identifier of the transcript.
+   * @returns A promise that resolves to the paragraphs.
+   */
+  paragraphs(id2) {
+    return this.fetchJson(`/v2/transcript/${id2}/paragraphs`);
+  }
+  /**
+   * Retrieve subtitles of a transcript.
+   * @param id - The identifier of the transcript.
+   * @param format - The format of the subtitles.
+   * @param chars_per_caption - The maximum number of characters per caption.
+   * @returns A promise that resolves to the subtitles text.
+   */
+  async subtitles(id2, format2 = "srt", chars_per_caption) {
+    let url = `/v2/transcript/${id2}/${format2}`;
+    if (chars_per_caption) {
+      const params = new URLSearchParams();
+      params.set("chars_per_caption", chars_per_caption.toString());
+      url += `?${params.toString()}`;
+    }
+    const response = await this.fetch(url);
+    return await response.text();
+  }
+  /**
+   * Retrieve the redacted audio URL of a transcript.
+   * @param id - The identifier of the transcript.
+   * @returns A promise that resolves to the details of the redacted audio.
+   * @deprecated Use `redactedAudio` instead.
+   */
+  redactions(id2) {
+    return this.redactedAudio(id2);
+  }
+  /**
+   * Retrieve the redacted audio URL of a transcript.
+   * @param id - The identifier of the transcript.
+   * @returns A promise that resolves to the details of the redacted audio.
+   */
+  redactedAudio(id2) {
+    return this.fetchJson(`/v2/transcript/${id2}/redacted-audio`);
+  }
+  /**
+   * Retrieve the redacted audio file of a transcript.
+   * @param id - The identifier of the transcript.
+   * @returns A promise that resolves to the fetch HTTP response of the redacted audio file.
+   */
+  async redactedAudioFile(id2) {
+    const { redacted_audio_url, status } = await this.redactedAudio(id2);
+    if (status !== "redacted_audio_ready") {
+      throw new Error(`Redacted audio status is ${status}`);
+    }
+    const response = await fetch(redacted_audio_url);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch redacted audio: ${response.statusText}`);
+    }
+    return {
+      arrayBuffer: response.arrayBuffer.bind(response),
+      blob: response.blob.bind(response),
+      body: response.body,
+      bodyUsed: response.bodyUsed
+    };
+  }
+}
+class FileService extends BaseService {
+  /**
+   * Upload a local file to AssemblyAI.
+   * @param input - The local file path to upload, or a stream or buffer of the file to upload.
+   * @returns A promise that resolves to the uploaded file URL.
+   */
+  async upload(input) {
+    let fileData;
+    if (typeof input === "string") {
+      if (input.startsWith("data:")) {
+        fileData = dataUrlToBlob(input);
+      } else {
+        fileData = await readFile(input);
+      }
+    } else
+      fileData = input;
+    const data = await this.fetchJson("/v2/upload", {
+      method: "POST",
+      body: fileData,
+      headers: {
+        "Content-Type": "application/octet-stream"
+      },
+      duplex: "half"
+    });
+    return data.upload_url;
+  }
+}
+function dataUrlToBlob(dataUrl) {
+  const arr = dataUrl.split(",");
+  const mime = arr[0].match(/:(.*?);/)[1];
+  const bstr = atob(arr[1]);
+  let n = bstr.length;
+  const u8arr = new Uint8Array(n);
+  while (n--) {
+    u8arr[n] = bstr.charCodeAt(n);
+  }
+  return new Blob([u8arr], { type: mime });
+}
+class EnergyVad {
+  constructor(params = {}) {
+    this.hangoverRemaining = 0;
+    this.thresholdRatio = params.thresholdRatio ?? 3;
+    this.noiseFloorAlpha = params.noiseFloorAlpha ?? 0.05;
+    this.hangoverFrames = params.hangoverFrames ?? 10;
+    this.initialNoiseFloor = params.initialNoiseFloor ?? 1e-4;
+    this.noiseFloor = this.initialNoiseFloor;
+  }
+  process(frame) {
+    let sumSq = 0;
+    for (let i = 0; i < frame.length; i++) {
+      sumSq += frame[i] * frame[i];
+    }
+    const rms = frame.length > 0 ? Math.sqrt(sumSq / frame.length) : 0;
+    const threshold = this.noiseFloor * this.thresholdRatio;
+    let active = rms > threshold;
+    if (active) {
+      this.hangoverRemaining = this.hangoverFrames;
+    } else if (this.hangoverRemaining > 0) {
+      this.hangoverRemaining--;
+      active = true;
+    } else {
+      this.noiseFloor = this.noiseFloor * (1 - this.noiseFloorAlpha) + rms * this.noiseFloorAlpha;
+    }
+    return { active, energy: rms };
+  }
+  reset() {
+    this.noiseFloor = this.initialNoiseFloor;
+    this.hangoverRemaining = 0;
+  }
+}
+class VadTimeline {
+  constructor(windowMs) {
+    this.windowMs = windowMs;
+    this.frames = [];
+    this.head = 0;
+  }
+  pushFrame(frame) {
+    this.frames.push(frame);
+    const cutoff = frame.ts - this.windowMs;
+    while (this.head < this.frames.length && this.frames[this.head].ts < cutoff) {
+      this.head++;
+    }
+    if (this.head > 1024 && this.head * 2 > this.frames.length) {
+      this.frames = this.frames.slice(this.head);
+      this.head = 0;
+    }
+  }
+  framesInWindow(startMs, endMs) {
+    const out2 = [];
+    for (let i = this.head; i < this.frames.length; i++) {
+      const f = this.frames[i];
+      if (f.ts < startMs)
+        continue;
+      if (f.ts > endMs)
+        break;
+      out2.push(f);
+    }
+    return out2;
+  }
+  clear() {
+    this.frames = [];
+    this.head = 0;
+  }
+}
+function scoreChannels(frames) {
+  const scores = /* @__PURE__ */ new Map();
+  for (const f of frames) {
+    if (!f.active)
+      continue;
+    scores.set(f.channel, (scores.get(f.channel) ?? 0) + f.rms);
+  }
+  return scores;
+}
+function attributeWord(word, timeline, params) {
+  const scores = scoreChannels(timeline.framesInWindow(word.start, word.end));
+  if (scores.size === 0)
+    return "unknown";
+  const sorted = [...scores.entries()].sort((a, b) => b[1] - a[1]);
+  if (sorted.length === 1)
+    return sorted[0][0];
+  const [topName, topScore] = sorted[0];
+  const [runnerName, runnerScore] = sorted[1];
+  if (topScore >= params.dominanceRatio * runnerScore)
+    return topName;
+  if (topScore > runnerScore)
+    return topName;
+  if (runnerScore > topScore)
+    return runnerName;
+  return "unknown";
+}
+function rollUpTurnChannel(words) {
+  const totals = /* @__PURE__ */ new Map();
+  for (const w of words) {
+    if (!w.channel || w.channel === "unknown")
+      continue;
+    const dur = Math.max(0, w.end - w.start);
+    totals.set(w.channel, (totals.get(w.channel) ?? 0) + dur);
+  }
+  if (totals.size === 0)
+    return "unknown";
+  const sorted = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  if (sorted.length === 1)
+    return sorted[0][0];
+  const [topName, topMs] = sorted[0];
+  const [, runnerMs] = sorted[1];
+  if (topMs === runnerMs)
+    return "unknown";
+  return topName;
+}
+function attributeTurn(turn, timeline, params) {
+  for (const w of turn.words) {
+    w.channel = attributeWord(w, timeline, params);
+  }
+  turn.channel = rollUpTurnChannel(turn.words);
+}
+function toInt16View(audio) {
+  if (audio instanceof Int16Array)
+    return audio;
+  if (ArrayBuffer.isView(audio)) {
+    const view = audio;
+    return new Int16Array(view.buffer, view.byteOffset, Math.floor(view.byteLength / 2));
+  }
+  return new Int16Array(audio);
+}
+const defaultStreamingUrl$1 = "wss://streaming.assemblyai.com/v3/ws";
+const terminateSessionMessage = `{"type":"Terminate"}`;
+const DEFAULT_CONNECT_TIMEOUT_MS = 1e3;
+const UPDATE_CONFIGURATION_FIELDS = {
+  mode: true,
+  end_of_turn_confidence_threshold: true,
+  min_end_of_turn_silence_when_confident: true,
+  min_turn_silence: true,
+  max_turn_silence: true,
+  vad_threshold: true,
+  max_turn_duration: true,
+  format_turns: true,
+  session_heartbeat: true,
+  acknowledge_silence: true,
+  keyterms_prompt: true,
+  prompt: true,
+  agent_context: true,
+  filter_profanity: true,
+  interruption_delay: true,
+  turn_left_pad_ms: true,
+  continuous_partials: true,
+  language_codes: true
+};
+const NOT_UPDATABLE_FIELDS = /* @__PURE__ */ new Set([
+  "format_turns",
+  "filter_profanity"
+]);
+function isUpdateConfigurationField(key) {
+  return Object.prototype.hasOwnProperty.call(UPDATE_CONFIGURATION_FIELDS, key);
+}
+function camelToSnakeCase(key) {
+  return key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+}
+function toUpdateConfigurationFields(config2) {
+  const fields = {};
+  const fromCamelCase = /* @__PURE__ */ new Map();
+  const unrecognized = [];
+  for (const [key, value] of Object.entries(config2)) {
+    if (value === void 0 || key === "type")
+      continue;
+    if (isUpdateConfigurationField(key)) {
+      if (fromCamelCase.has(key)) {
+        warnCasingConflict(key, fromCamelCase.get(key), fields[key], value);
+        fromCamelCase.delete(key);
+      }
+      fields[key] = value;
+      continue;
+    }
+    const snake = camelToSnakeCase(key);
+    if (snake !== key && isUpdateConfigurationField(snake)) {
+      if (snake in fields) {
+        warnCasingConflict(snake, key, value, fields[snake]);
+      } else {
+        fields[snake] = value;
+        fromCamelCase.set(snake, key);
+      }
+      continue;
+    }
+    unrecognized.push(key);
+    fields[key] = value;
+  }
+  if (unrecognized.length > 0) {
+    console.warn(`updateConfiguration: unrecognized ${unrecognized.join(", ")}; sent unchanged, and the server ignores fields it does not accept.`);
+  }
+  const notUpdatable = Object.keys(fields).filter((key) => NOT_UPDATABLE_FIELDS.has(key));
+  if (notUpdatable.length > 0) {
+    console.warn(`updateConfiguration: ${notUpdatable.join(", ")} cannot be changed mid-stream; set it when creating the transcriber.`);
+  }
+  return fields;
+}
+function warnCasingConflict(snake, camel, camelValue, snakeValue) {
+  if (JSON.stringify(camelValue) === JSON.stringify(snakeValue))
+    return;
+  console.warn(`updateConfiguration: both \`${snake}\` and \`${camel}\` are set with different values; sending \`${snake}\`.`);
+}
+const DEFAULT_TERMINATION_TIMEOUT_MS = 5e3;
+const DEFAULT_MAX_CONNECTION_RETRIES = 2;
+const DEFAULT_CONNECTION_RETRY_DELAY_MS = 500;
+const NON_RETRYABLE_CLOSE_CODES = /* @__PURE__ */ new Set([
+  StreamingErrorType.BadSampleRate,
+  StreamingErrorType.AuthFailed,
+  StreamingErrorType.InsufficientFunds,
+  StreamingErrorType.FreeTierUser,
+  StreamingErrorType.BadSchema
+]);
+function isRetryableCloseCode(code2) {
+  return code2 !== 1e3 && !NON_RETRYABLE_CLOSE_CODES.has(code2);
+}
+const MAX_CHUNK_MS = 200;
+const MIN_CHUNK_MS = 50;
+class StreamingTranscriber {
+  constructor(params) {
+    this.listeners = {};
+    this.closePending = false;
+    this.isDualChannel = false;
+    this.vadFrameSamples = 0;
+    this.minChunkSamples = 0;
+    this.maxChunkSamples = 0;
+    this.params = {
+      ...params,
+      websocketBaseUrl: params.websocketBaseUrl || defaultStreamingUrl$1
+    };
+    if ("token" in params && params.token)
+      this.token = params.token;
+    if ("apiKey" in params && params.apiKey)
+      this.apiKey = params.apiKey;
+    if (!(this.token || this.apiKey)) {
+      throw new Error("API key or temporary token is required.");
+    }
+    const isSelfDescribing = params.encoding === "opus" || params.encoding === "ogg_opus" || params.encoding === "aac";
+    if (params.sampleRate === void 0 && (!isSelfDescribing || params.channels)) {
+      throw new Error('`sampleRate` is required; it may only be omitted when `encoding` is "opus", "ogg_opus", or "aac" (these streams are self-describing) and dual-channel mode is not used.');
+    }
+    if (params.channels) {
+      if (params.channels.length !== 2) {
+        throw new Error("StreamingTranscriber.channels must have exactly 2 entries.");
+      }
+      const names2 = params.channels.map((c) => c.name);
+      if (new Set(names2).size !== names2.length) {
+        throw new Error("StreamingTranscriber.channels names must be unique.");
+      }
+      this.isDualChannel = true;
+      this.channelNames = names2;
+      const att = params.channelAttribution ?? {};
+      this.attributionParams = {
+        dominanceRatio: att.dominanceRatio ?? 4,
+        timelineWindowMs: att.timelineWindowMs ?? 3e4,
+        createVad: att.createVad ?? (() => new EnergyVad()),
+        flushIntervalMs: att.flushIntervalMs ?? 50,
+        resolveUnknownChannelsMethod: att.resolveUnknownChannelsMethod ?? "window",
+        resolutionWindowWords: att.resolutionWindowWords ?? 2,
+        speakerHistoryMinRmsEvidence: att.speakerHistoryMinRmsEvidence ?? 0.5,
+        speakerHistoryDominanceRatio: att.speakerHistoryDominanceRatio ?? 3
+      };
+      if (this.attributionParams.resolveUnknownChannelsMethod === "speaker-history") {
+        this.speakerHistory = /* @__PURE__ */ new Map();
+      }
+      const sampleRate = params.sampleRate;
+      this.vadFrameSamples = Math.max(1, Math.round(sampleRate * 0.02));
+      this.minChunkSamples = Math.max(1, Math.round(sampleRate * (MIN_CHUNK_MS / 1e3)));
+      this.maxChunkSamples = Math.max(this.minChunkSamples, Math.round(sampleRate * (MAX_CHUNK_MS / 1e3)));
+      this.channelBuffers = new Map(names2.map((n) => [n, []]));
+      this.channelSamplesReceived = new Map(names2.map((n) => [n, 0]));
+      this.channelVadFloatBuffers = new Map(names2.map((n) => [n, new Float32Array(this.vadFrameSamples)]));
+      this.channelVadBufferIdx = new Map(names2.map((n) => [n, 0]));
+      this.channelVads = new Map(names2.map((n) => [n, this.attributionParams.createVad(n)]));
+      this.timeline = new VadTimeline(this.attributionParams.timelineWindowMs);
+    }
+  }
+  /**
+   * Releases a `close()` that is waiting for the session to terminate, with
+   * the `Termination` frame when there is one.
+   *
+   * Called from the `Termination` frame and from `onclose`. Without the
+   * `onclose` call, a socket that dies without a `Termination` frame leaves
+   * `close()` awaiting forever.
+   */
+  resolveSessionTermination(event) {
+    const resolve2 = this.sessionTerminatedResolve;
+    this.sessionTerminatedResolve = void 0;
+    resolve2 == null ? void 0 : resolve2(event);
+  }
+  /** Calls the `close` listener once per opened session. */
+  emitClose(code2, reason) {
+    var _a2, _b;
+    if (!this.closePending)
+      return;
+    this.closePending = false;
+    (_b = (_a2 = this.listeners).close) == null ? void 0 : _b.call(_a2, code2, reason);
+  }
+  connectionUrl() {
+    const url = new URL(this.params.websocketBaseUrl ?? "");
+    if (url.protocol !== "wss:") {
+      throw new Error("Invalid protocol, must be wss");
+    }
+    const searchParams = new URLSearchParams();
+    if (this.token) {
+      searchParams.set("token", this.token);
+    }
+    if (this.params.sampleRate !== void 0) {
+      searchParams.set("sample_rate", this.params.sampleRate.toString());
+    }
+    if (this.params.endOfTurnConfidenceThreshold) {
+      searchParams.set("end_of_turn_confidence_threshold", this.params.endOfTurnConfidenceThreshold.toString());
+    }
+    if (this.params.minEndOfTurnSilenceWhenConfident !== void 0) {
+      if (this.params.minTurnSilence !== void 0) {
+        console.warn("[Deprecation Warning] Both `minEndOfTurnSilenceWhenConfident` and `minTurnSilence` are set. Using `minTurnSilence`; `minEndOfTurnSilenceWhenConfident` is deprecated.");
+      } else {
+        console.warn("[Deprecation Warning] `minEndOfTurnSilenceWhenConfident` is deprecated and will be removed in a future release. Please use `minTurnSilence` instead.");
+      }
+    }
+    const effectiveMinTurnSilence = this.params.minTurnSilence ?? this.params.minEndOfTurnSilenceWhenConfident;
+    if (effectiveMinTurnSilence !== void 0) {
+      searchParams.set("min_turn_silence", effectiveMinTurnSilence.toString());
+    }
+    if (this.params.maxTurnSilence) {
+      searchParams.set("max_turn_silence", this.params.maxTurnSilence.toString());
+    }
+    if (this.params.vadThreshold !== void 0) {
+      searchParams.set("vad_threshold", this.params.vadThreshold.toString());
+    }
+    if (this.params.formatTurns) {
+      searchParams.set("format_turns", this.params.formatTurns.toString());
+    }
+    if (this.params.sessionHeartbeat !== void 0) {
+      searchParams.set("session_heartbeat", this.params.sessionHeartbeat.toString());
+    }
+    if (this.params.acknowledgeSilence !== void 0) {
+      searchParams.set("acknowledge_silence", this.params.acknowledgeSilence.toString());
+    }
+    if (this.params.encoding) {
+      searchParams.set("encoding", this.params.encoding.toString());
+    }
+    if (this.params.keytermsPrompt) {
+      searchParams.set("keyterms_prompt", JSON.stringify(this.params.keytermsPrompt));
+    } else if (this.params.keyterms) {
+      console.warn("[Deprecation Warning] `keyterms` is deprecated and will be removed in a future release. Please use `keytermsPrompt` instead.");
+      searchParams.set("keyterms_prompt", JSON.stringify(this.params.keyterms));
+    }
+    if (this.params.prompt) {
+      searchParams.set("prompt", this.params.prompt);
+    }
+    if (this.params.agentContext) {
+      searchParams.set("agent_context", this.params.agentContext);
+    }
+    if (this.params.filterProfanity) {
+      searchParams.set("filter_profanity", this.params.filterProfanity.toString());
+    }
+    if (this.params.speechModel === "u3-pro") {
+      console.warn("[Deprecation Warning] The speech model `u3-pro` is deprecated and will be removed in a future release. Please use `u3-rt-pro` instead.");
+    }
+    if (this.params.speechModel !== void 0) {
+      searchParams.set("speech_model", this.params.speechModel.toString());
+    }
+    if (this.params.languageCode !== void 0) {
+      console.warn("[Deprecation Warning] `languageCode` is deprecated and will be removed in a future release. Please use `languageCodes` instead.");
+      searchParams.set("language_code", this.params.languageCode);
+    }
+    if (this.params.languageCodes !== void 0) {
+      searchParams.set("language_codes", JSON.stringify(this.params.languageCodes));
+    }
+    if (this.params.languageDetection !== void 0) {
+      searchParams.set("language_detection", this.params.languageDetection.toString());
+    }
+    if (this.params.domain) {
+      searchParams.set("domain", this.params.domain);
+    }
+    if (this.params.inactivityTimeout !== void 0) {
+      searchParams.set("inactivity_timeout", this.params.inactivityTimeout.toString());
+    }
+    if (this.params.speakerLabels !== void 0) {
+      searchParams.set("speaker_labels", this.params.speakerLabels.toString());
+    }
+    if (this.params.maxSpeakers !== void 0) {
+      searchParams.set("max_speakers", this.params.maxSpeakers.toString());
+    }
+    if (this.params.speakerLabelsRevisionIntervalMs !== void 0) {
+      searchParams.set("speaker_labels_revision_interval_ms", this.params.speakerLabelsRevisionIntervalMs.toString());
+    }
+    if (this.params.resumable !== void 0) {
+      searchParams.set("resumable", this.params.resumable.toString());
+    }
+    if (this.params.resumeId !== void 0) {
+      searchParams.set("resume_id", this.params.resumeId);
+    }
+    if (this.params.voiceFocus) {
+      searchParams.set("voice_focus", this.params.voiceFocus);
+    }
+    if (this.params.voiceFocusThreshold !== void 0) {
+      searchParams.set("voice_focus_threshold", this.params.voiceFocusThreshold.toString());
+    }
+    if (this.params.continuousPartials !== void 0) {
+      searchParams.set("continuous_partials", this.params.continuousPartials.toString());
+    }
+    if (this.params.interruptionDelay !== void 0) {
+      searchParams.set("interruption_delay", this.params.interruptionDelay.toString());
+    }
+    if (this.params.turnLeftPadMs !== void 0) {
+      searchParams.set("turn_left_pad_ms", this.params.turnLeftPadMs.toString());
+    }
+    if (this.params.customerSupportAudioCapture) {
+      console.warn("`customerSupportAudioCapture=true` will record session audio. Only enable this when explicitly coordinating with AssemblyAI support.");
+      searchParams.set("_customer_support_audio_capture", this.params.customerSupportAudioCapture.toString());
+    }
+    if (this.params.webhookUrl) {
+      searchParams.set("webhook_url", this.params.webhookUrl);
+    }
+    if (this.params.webhookAuthHeaderName) {
+      searchParams.set("webhook_auth_header_name", this.params.webhookAuthHeaderName);
+    }
+    if (this.params.webhookAuthHeaderValue) {
+      searchParams.set("webhook_auth_header_value", this.params.webhookAuthHeaderValue);
+    }
+    if (this.params.includePartialTurns !== void 0) {
+      searchParams.set("include_partial_turns", this.params.includePartialTurns.toString());
+    }
+    if (this.params.redactPii !== void 0) {
+      searchParams.set("redact_pii", this.params.redactPii.toString());
+    }
+    if (this.params.redactPiiPolicies !== void 0) {
+      searchParams.set("redact_pii_policies", JSON.stringify(this.params.redactPiiPolicies));
+    }
+    if (this.params.redactPiiSub !== void 0) {
+      searchParams.set("redact_pii_sub", this.params.redactPiiSub);
+    }
+    if (this.params.mode !== void 0) {
+      searchParams.set("mode", this.params.mode);
+    }
+    if (this.params.llmGateway !== void 0) {
+      searchParams.set("llm_gateway", JSON.stringify(this.params.llmGateway));
+    }
+    url.search = searchParams.toString();
+    return url;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  on(event, listener) {
+    this.listeners[event] = listener;
+  }
+  /**
+   * Open the streaming session.
+   *
+   * Resolves with the server's `Begin` event once the handshake completes. A
+   * single attempt is bounded by `connectTimeout` (default 1000ms); transient
+   * failures (timeout, network drop, unexpected close) are retried up to
+   * `maxConnectionRetries` times (default 2), waiting `connectionRetryDelay`
+   * (default 500ms) between attempts. Permanent failures (auth, insufficient
+   * funds, malformed config) are not retried.
+   *
+   * Unlike previously, a failed connection now rejects this promise rather
+   * than only invoking the `error` listener — necessary for the caller (and
+   * the retry loop) to observe the failure.
+   */
+  async connect() {
+    if (this.socket) {
+      throw new Error("Already connected");
+    }
+    const maxRetries = this.params.maxConnectionRetries ?? DEFAULT_MAX_CONNECTION_RETRIES;
+    const retryDelay = this.params.connectionRetryDelay ?? DEFAULT_CONNECTION_RETRY_DELAY_MS;
+    let lastError;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        return await this.connectOnce();
+      } catch (err) {
+        lastError = err;
+        const retryable = err.retryable === true;
+        if (!retryable || attempt === maxRetries) {
+          throw err;
+        }
+        console.warn(`Streaming connect attempt ${attempt + 1}/${maxRetries + 1} failed (${err.message}); retrying`);
+        if (retryDelay > 0) {
+          await new Promise((resolve2) => setTimeout(resolve2, retryDelay));
+        }
+      }
+    }
+    throw lastError ?? new Error("Failed to connect to streaming server");
+  }
+  connectOnce() {
+    return new Promise((resolve2, reject) => {
+      const url = this.connectionUrl();
+      const timeoutMs = this.params.connectTimeout ?? DEFAULT_CONNECT_TIMEOUT_MS;
+      let settled = false;
+      let timer;
+      const failAttempt = (error2) => {
+        if (settled)
+          return;
+        settled = true;
+        if (timer)
+          clearTimeout(timer);
+        this.discardPendingSocket();
+        reject(error2);
+      };
+      const succeed = (begin) => {
+        if (settled)
+          return;
+        settled = true;
+        if (timer)
+          clearTimeout(timer);
+        this.closePending = true;
+        resolve2(begin);
+      };
+      if (timeoutMs > 0) {
+        timer = setTimeout(() => {
+          const err = new StreamingError(`Streaming connection timed out after ${timeoutMs}ms`);
+          err.retryable = true;
+          failAttempt(err);
+        }, timeoutMs);
+      }
+      if (this.token) {
+        this.socket = factory(url.toString());
+      } else {
+        this.socket = factory(url.toString(), {
+          headers: { Authorization: this.apiKey }
+        });
+      }
+      this.socket.binaryType = "arraybuffer";
+      this.socket.onopen = () => {
+      };
+      this.socket.onclose = ({ code: code2, reason }) => {
+        if (!reason) {
+          if (code2 in StreamingErrorMessages) {
+            reason = StreamingErrorMessages[code2];
+          }
+        }
+        if (!settled) {
+          const err = new StreamingError(reason || `Streaming connection closed (code=${code2})`);
+          err.code = code2;
+          err.retryable = isRetryableCloseCode(code2);
+          failAttempt(err);
+          return;
+        }
+        if (this.flushTimer) {
+          clearInterval(this.flushTimer);
+          this.flushTimer = void 0;
+        }
+        this.resolveSessionTermination();
+        this.emitClose(code2, reason);
+      };
+      this.socket.onerror = (event) => {
+        var _a2, _b;
+        const error2 = event.error ?? new Error(event.message);
+        if (!settled) {
+          error2.retryable = true;
+          failAttempt(error2);
+          return;
+        }
+        (_b = (_a2 = this.listeners).error) == null ? void 0 : _b.call(_a2, error2);
+      };
+      this.socket.onmessage = ({ data }) => {
+        var _a2, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t;
+        const message = JSON.parse(data.toString());
+        if ("error" in message) {
+          const err = new StreamingError(message.error);
+          if ("error_code" in message) {
+            err.code = message.error_code;
+          }
+          if (!settled) {
+            const attemptErr = err;
+            attemptErr.retryable = err.code === void 0 ? true : isRetryableCloseCode(err.code);
+            failAttempt(attemptErr);
+            return;
+          }
+          (_b = (_a2 = this.listeners).error) == null ? void 0 : _b.call(_a2, err);
+          return;
+        }
+        switch (message.type) {
+          case "Begin": {
+            succeed(message);
+            (_d = (_c = this.listeners).open) == null ? void 0 : _d.call(_c, message);
+            break;
+          }
+          case "Turn": {
+            if (this.isDualChannel && this.timeline && this.attributionParams) {
+              attributeTurn(message, this.timeline, {
+                dominanceRatio: this.attributionParams.dominanceRatio
+              });
+              switch (this.attributionParams.resolveUnknownChannelsMethod) {
+                case "window":
+                  this.resolveUnknownChannelsByWindow(message);
+                  break;
+                case "speaker-history":
+                  this.resolveUnknownChannelsBySpeakerHistory(message);
+                  break;
+              }
+            }
+            (_f = (_e = this.listeners).turn) == null ? void 0 : _f.call(_e, message);
+            break;
+          }
+          case "SpeechStarted": {
+            (_h = (_g = this.listeners).speechStarted) == null ? void 0 : _h.call(_g, message);
+            break;
+          }
+          case "LLMGatewayResponse": {
+            (_j = (_i = this.listeners).llmGatewayResponse) == null ? void 0 : _j.call(_i, message);
+            break;
+          }
+          case "SpeakerRevision": {
+            (_l = (_k = this.listeners).speakerRevision) == null ? void 0 : _l.call(_k, message);
+            break;
+          }
+          case "Warning": {
+            const warning = message;
+            console.warn(`Streaming warning (code=${warning.warning_code}): ${warning.warning}`);
+            (_n = (_m = this.listeners).warning) == null ? void 0 : _n.call(_m, warning);
+            break;
+          }
+          case "Heartbeat": {
+            (_p = (_o = this.listeners).heartbeat) == null ? void 0 : _p.call(_o, message);
+            break;
+          }
+          case "Silence": {
+            (_r = (_q = this.listeners).silence) == null ? void 0 : _r.call(_q, message);
+            break;
+          }
+          case "Termination": {
+            (_t = (_s = this.listeners).termination) == null ? void 0 : _t.call(_s, message);
+            this.resolveSessionTermination(message);
+            break;
+          }
+        }
+      };
+    });
+  }
+  /** Tear down a half-open socket from a failed connection attempt. */
+  discardPendingSocket() {
+    if (!this.socket)
+      return;
+    try {
+      if (this.socket.removeAllListeners) {
+        this.socket.removeAllListeners();
+        this.socket.onerror = () => {
+        };
+      }
+      this.socket.close();
+    } catch {
+    }
+    this.socket = void 0;
+  }
+  /**
+   * Returns a WritableStream that pumps PCM chunks into `sendAudio`. Single-channel
+   * only — in dual-channel mode use `sendAudio(pcm, { channel })` directly, since
+   * `WritableStream` has no place to carry a channel tag.
+   */
+  stream() {
+    return new WritableStream$1({
+      write: (chunk) => {
+        this.sendAudio(chunk);
+      }
+    });
+  }
+  /**
+   * Send PCM audio.
+   *
+   * In single-channel mode, `audio` is forwarded directly to the WebSocket and
+   * `options` is ignored.
+   *
+   * In dual-channel mode (when `channels` is configured), `options.channel` is
+   * REQUIRED and must match one of the declared channel names. Per-channel PCM is
+   * fed into that channel's VAD, accumulated into a per-channel ring buffer, and
+   * a scheduled flush (`channelAttribution.flushIntervalMs`, default 50ms) mixes
+   * the buffers into mono before sending to the WebSocket.
+   */
+  sendAudio(audio, options) {
+    if (!this.isDualChannel) {
+      this.send(audio);
+      return;
+    }
+    if (!(options == null ? void 0 : options.channel)) {
+      throw new Error("StreamingTranscriber is in dual-channel mode; sendAudio requires { channel }.");
+    }
+    if (!this.channelNames.includes(options.channel)) {
+      throw new Error(`Unknown channel "${options.channel}"; declared channels: ${this.channelNames.join(", ")}.`);
+    }
+    this.ingestChannelAudio(options.channel, audio);
+  }
+  ingestChannelAudio(name, audio) {
+    var _a2, _b;
+    const samples = toInt16View(audio);
+    const buf = this.channelBuffers.get(name);
+    const vadBuf = this.channelVadFloatBuffers.get(name);
+    let vadIdx = this.channelVadBufferIdx.get(name);
+    let received = this.channelSamplesReceived.get(name);
+    const vad = this.channelVads.get(name);
+    const sampleRate = this.params.sampleRate;
+    const frameSize = this.vadFrameSamples;
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      buf.push(s);
+      vadBuf[vadIdx++] = s / 32768;
+      received++;
+      if (vadIdx === frameSize) {
+        const result = vad.process(vadBuf);
+        const frame = {
+          ts: received / sampleRate * 1e3,
+          channel: name,
+          active: result.active,
+          rms: result.energy
+        };
+        this.timeline.pushFrame(frame);
+        (_b = (_a2 = this.listeners).vad) == null ? void 0 : _b.call(_a2, frame);
+        vadIdx = 0;
+      }
+    }
+    this.channelVadBufferIdx.set(name, vadIdx);
+    this.channelSamplesReceived.set(name, received);
+    if (!this.flushTimer)
+      this.startFlushTimer();
+  }
+  startFlushTimer() {
+    this.flushTimer = setInterval(() => this.flushMix(), this.attributionParams.flushIntervalMs);
+  }
+  flushMix(force = false) {
+    var _a2, _b;
+    if (!this.channelNames || !this.channelBuffers)
+      return;
+    const bufs = this.channelNames.map((n) => this.channelBuffers.get(n));
+    const divisor = bufs.length;
+    for (; ; ) {
+      let mixLen = Infinity;
+      for (const b of bufs)
+        if (b.length < mixLen)
+          mixLen = b.length;
+      if (!Number.isFinite(mixLen) || mixLen === 0)
+        return;
+      if (!force && mixLen < this.minChunkSamples)
+        return;
+      if (mixLen > this.maxChunkSamples)
+        mixLen = this.maxChunkSamples;
+      const out2 = new Int16Array(mixLen);
+      for (let i = 0; i < mixLen; i++) {
+        let sum = 0;
+        for (let c = 0; c < divisor; c++)
+          sum += bufs[c][i];
+        const avg = Math.round(sum / divisor);
+        out2[i] = avg < -32768 ? -32768 : avg > 32767 ? 32767 : avg;
+      }
+      for (const b of bufs)
+        b.splice(0, mixLen);
+      try {
+        this.send(out2.buffer);
+      } catch (err) {
+        (_b = (_a2 = this.listeners).error) == null ? void 0 : _b.call(_a2, err);
+        return;
+      }
+    }
+  }
+  /**
+   * Fill in words whose per-word VAD attribution was `"unknown"` by looking
+   * at the dominant non-`"unknown"` channel among ±N neighbors in the same
+   * turn. Words with no non-`"unknown"` neighbors stay `"unknown"`. Confident
+   * per-word VAD decisions are never modified.
+   *
+   * Local temporal heuristic — ignores `speaker_label`, so it works even when
+   * AAI's diarization re-uses the same label for two physically distinct
+   * voices. Each resolved word gets `channelResolved: true` so downstream
+   * renderers can distinguish inferred channels from directly-measured ones.
+   */
+  resolveUnknownChannelsByWindow(turn) {
+    if (!this.attributionParams)
+      return;
+    const window2 = this.attributionParams.resolutionWindowWords;
+    const words = turn.words;
+    let mutated = false;
+    for (let i = 0; i < words.length; i++) {
+      if (words[i].channel !== "unknown")
+        continue;
+      const tally = /* @__PURE__ */ new Map();
+      const lo = Math.max(0, i - window2);
+      const hi = Math.min(words.length - 1, i + window2);
+      for (let j = lo; j <= hi; j++) {
+        if (j === i)
+          continue;
+        const ch = words[j].channel;
+        if (!ch || ch === "unknown")
+          continue;
+        tally.set(ch, (tally.get(ch) ?? 0) + 1);
+      }
+      if (tally.size === 0)
+        continue;
+      let top;
+      let topCount = 0;
+      let tied = false;
+      for (const [name, count] of tally) {
+        if (count > topCount) {
+          top = name;
+          topCount = count;
+          tied = false;
+        } else if (count === topCount) {
+          tied = true;
+        }
+      }
+      if (top && !tied) {
+        words[i].channel = top;
+        words[i].channelResolved = true;
+        mutated = true;
+      }
+    }
+    if (mutated)
+      turn.channel = rollUpTurnChannel(words);
+  }
+  /**
+   * Fill `"unknown"` words by looking up the speaker's session-wide channel
+   * evidence. For each `speaker_label`, sums active VAD frame RMS per channel
+   * across every word the speaker has uttered to date. A speaker is
+   * "resolvable" if their total evidence clears
+   * `speakerHistoryMinRmsEvidence` and their top channel exceeds the
+   * runner-up by `speakerHistoryDominanceRatio`.
+   *
+   * Only touches `"unknown"` words. Confident per-word VAD decisions are
+   * never modified. `speaker_label` is never modified.
+   */
+  resolveUnknownChannelsBySpeakerHistory(turn) {
+    if (!this.timeline || !this.attributionParams || !this.speakerHistory)
+      return;
+    const minEvidence = this.attributionParams.speakerHistoryMinRmsEvidence;
+    const dominanceRatio = this.attributionParams.speakerHistoryDominanceRatio;
+    for (const w of turn.words) {
+      if (!w.speaker)
+        continue;
+      const frames = this.timeline.framesInWindow(w.start, w.end);
+      let entry = this.speakerHistory.get(w.speaker);
+      if (!entry) {
+        entry = /* @__PURE__ */ new Map();
+        this.speakerHistory.set(w.speaker, entry);
+      }
+      for (const f of frames) {
+        if (!f.active)
+          continue;
+        entry.set(f.channel, (entry.get(f.channel) ?? 0) + f.rms);
+      }
+    }
+    let mutated = false;
+    for (const w of turn.words) {
+      if (w.channel !== "unknown" || !w.speaker)
+        continue;
+      const entry = this.speakerHistory.get(w.speaker);
+      if (!entry || entry.size === 0)
+        continue;
+      let total = 0;
+      let topName;
+      let topScore = 0;
+      let runnerScore = 0;
+      for (const [name, score] of entry) {
+        total += score;
+        if (score > topScore) {
+          runnerScore = topScore;
+          topScore = score;
+          topName = name;
+        } else if (score > runnerScore) {
+          runnerScore = score;
+        }
+      }
+      if (total < minEvidence)
+        continue;
+      if (runnerScore > 0 && topScore < dominanceRatio * runnerScore)
+        continue;
+      if (topName) {
+        w.channel = topName;
+        w.channelResolved = true;
+        mutated = true;
+      }
+    }
+    if (mutated)
+      turn.channel = rollUpTurnChannel(turn.words);
+  }
+  /**
+   * Update the streaming configuration mid-stream.
+   * @param config - The fields to update, by their snake_case wire names or
+   * the camelCase names of the connection params. Unrecognized keys are sent
+   * unchanged, with a warning.
+   */
+  updateConfiguration(config2) {
+    const { min_end_of_turn_silence_when_confident, min_turn_silence, ...rest } = toUpdateConfigurationFields(config2);
+    if (min_end_of_turn_silence_when_confident !== void 0) {
+      if (min_turn_silence !== void 0) {
+        console.warn("[Deprecation Warning] Both `min_end_of_turn_silence_when_confident` and `min_turn_silence` are set. Using `min_turn_silence`; `min_end_of_turn_silence_when_confident` is deprecated.");
+      } else {
+        console.warn("[Deprecation Warning] `min_end_of_turn_silence_when_confident` is deprecated and will be removed in a future release. Please use `min_turn_silence` instead.");
+      }
+    }
+    const effective = min_turn_silence ?? min_end_of_turn_silence_when_confident;
+    const message = {
+      type: "UpdateConfiguration",
+      ...rest,
+      ...effective !== void 0 ? { min_turn_silence: effective } : {}
+    };
+    this.send(JSON.stringify(message));
+  }
+  /**
+   * Force the current turn to end immediately.
+   */
+  forceEndpoint() {
+    const message = {
+      type: "ForceEndpoint"
+    };
+    this.send(JSON.stringify(message));
+  }
+  /**
+   * Reset the server's inactivity timer. Only needed when the session was
+   * created with `inactivityTimeout` and no audio is being sent.
+   */
+  keepAlive() {
+    const message = {
+      type: "KeepAlive"
+    };
+    this.send(JSON.stringify(message));
+  }
+  /**
+   * Awaits the session-termination frame, bounded by `timeoutMs`. Resolves
+   * with the frame, or `undefined` when the timeout or a socket close comes
+   * first.
+   */
+  async waitForTermination(sessionTerminated, timeoutMs) {
+    if (timeoutMs <= 0) {
+      return sessionTerminated;
+    }
+    let timer;
+    try {
+      return await Promise.race([
+        sessionTerminated,
+        new Promise((resolve2) => {
+          timer = setTimeout(() => resolve2(void 0), timeoutMs);
+        })
+      ]);
+    } finally {
+      if (timer)
+        clearTimeout(timer);
+      this.sessionTerminatedResolve = void 0;
+    }
+  }
+  send(data) {
+    if (!this.socket || this.socket.readyState !== this.socket.OPEN) {
+      throw new Error("Socket is not open for communication");
+    }
+    this.socket.send(data);
+  }
+  /**
+   * Close the connection to the server.
+   * @param waitForSessionTermination - Wait for the server's `Termination`
+   * frame before closing the socket. While waiting you still receive the final
+   * transcript and the session information.
+   * @param terminationTimeout - How long to wait for that frame, in
+   * milliseconds. `0` waits indefinitely. The socket closes either way.
+   * @returns The `Termination` frame (`audio_duration_seconds`,
+   * `session_duration_seconds`), or `undefined` when `close()` did not wait
+   * for it or it did not arrive before the timeout or the socket closed.
+   * The `close` listener is called before this resolves, unless the session
+   * never opened or the socket had already closed and reported it.
+   */
+  async close(waitForSessionTermination = true, terminationTimeout = DEFAULT_TERMINATION_TIMEOUT_MS) {
+    var _a2;
+    let termination;
+    if (this.flushTimer) {
+      clearInterval(this.flushTimer);
+      this.flushTimer = void 0;
+      this.flushMix(true);
+    }
+    if (this.socket) {
+      if (this.socket.readyState === this.socket.OPEN) {
+        if (waitForSessionTermination) {
+          const sessionTerminatedPromise = new Promise((resolve2) => {
+            this.sessionTerminatedResolve = resolve2;
+          });
+          this.socket.send(terminateSessionMessage);
+          termination = await this.waitForTermination(sessionTerminatedPromise, terminationTimeout);
+        } else {
+          this.socket.send(terminateSessionMessage);
+        }
+      }
+      if ((_a2 = this.socket) == null ? void 0 : _a2.removeAllListeners) {
+        this.socket.removeAllListeners();
+        this.socket.onerror = () => {
+        };
+      }
+      this.socket.close();
+      this.emitClose(1e3, termination ? "Session ended" : "Closed by the client");
+    }
+    this.listeners = {};
+    this.socket = void 0;
+    return termination;
+  }
+}
+class StreamingTranscriberFactory extends BaseService {
+  constructor(params) {
+    var _a2;
+    const serviceParams = {
+      ...params,
+      // Token requests need an HTTP URL; `transcriber()` derives the WebSocket one.
+      baseUrl: (_a2 = params.baseUrl) == null ? void 0 : _a2.replace(/^ws/i, "http").replace(/\/+$/, "")
+    };
+    super(serviceParams);
+    this.baseServiceParams = serviceParams;
+  }
+  /**
+   * Creates a streaming transcriber; nothing connects until `connect()`.
+   *
+   * The client's API key is used when `params` has neither `token` nor
+   * `apiKey`; the host follows the client's `streamingBaseUrl` unless
+   * `websocketBaseUrl` is given.
+   */
+  transcriber(params) {
+    const serviceParams = { ...params };
+    if (!serviceParams.token && !serviceParams.apiKey) {
+      serviceParams.apiKey = this.baseServiceParams.apiKey;
+    }
+    if (!serviceParams.websocketBaseUrl && this.baseServiceParams.baseUrl) {
+      serviceParams.websocketBaseUrl = this.baseServiceParams.baseUrl.replace(/^http/i, "ws") + "/v3/ws";
+    }
+    return new StreamingTranscriber(serviceParams);
+  }
+  async createTemporaryToken(params) {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== void 0 && value !== null) {
+        searchParams.append(key, String(value));
+      }
+    });
+    const queryString = searchParams.toString();
+    const url = queryString ? `/v3/token?${queryString}` : "/v3/token";
+    const data = await this.fetchJson(url, {
+      method: "GET"
+    });
+    return data.token;
+  }
+}
+const defaultBaseUrl = "https://api.assemblyai.com";
+const defaultStreamingUrl = "https://streaming.assemblyai.com";
+const defaultSyncUrl = "https://sync.assemblyai.com";
+const defaultDictationUrl = "https://dictation.assemblyai.com";
+const defaultDiarizationUrl = "https://diarization.assemblyai.com";
+const defaultLlmGatewayUrl = "https://llmgw.us.assemblyai.com";
+const defaultTtsUrl = "https://tts.us.assemblyai.com";
+class AssemblyAI {
+  /**
+   * Create a new AssemblyAI client.
+   * @param params - The parameters for the service, including the API key and base URL, if any.
+   */
+  constructor(params) {
+    params.baseUrl = params.baseUrl || defaultBaseUrl;
+    if (params.baseUrl && params.baseUrl.endsWith("/")) {
+      params.baseUrl = params.baseUrl.slice(0, -1);
+    }
+    this.files = new FileService(params);
+    this.transcripts = new TranscriptService(params, this.files);
+    this.realtime = new RealtimeTranscriberFactory(params);
+    this.streaming = new StreamingTranscriberFactory({
+      ...params,
+      baseUrl: params.streamingBaseUrl || defaultStreamingUrl
+    });
+    let syncBaseUrl = params.syncBaseUrl || defaultSyncUrl;
+    if (syncBaseUrl.endsWith("/")) {
+      syncBaseUrl = syncBaseUrl.slice(0, -1);
+    }
+    this.sync = new SyncTranscriber({
+      ...params,
+      baseUrl: syncBaseUrl
+    });
+    let dictationBaseUrl = params.dictationBaseUrl || defaultDictationUrl;
+    if (dictationBaseUrl.endsWith("/")) {
+      dictationBaseUrl = dictationBaseUrl.slice(0, -1);
+    }
+    this.dictation = new DictationTranscriber({
+      ...params,
+      baseUrl: dictationBaseUrl
+    });
+    let diarizationBaseUrl = params.diarizationBaseUrl || defaultDiarizationUrl;
+    if (diarizationBaseUrl.endsWith("/")) {
+      diarizationBaseUrl = diarizationBaseUrl.slice(0, -1);
+    }
+    this.diarization = new DiarizationService({
+      ...params,
+      baseUrl: diarizationBaseUrl
+    });
+    let llmGatewayBaseUrl = params.llmGatewayBaseUrl || defaultLlmGatewayUrl;
+    if (llmGatewayBaseUrl.endsWith("/")) {
+      llmGatewayBaseUrl = llmGatewayBaseUrl.slice(0, -1);
+    }
+    this.llmGateway = new LlmGatewayService({
+      ...params,
+      baseUrl: llmGatewayBaseUrl
+    });
+    let ttsBaseUrl = params.ttsBaseUrl || defaultTtsUrl;
+    if (ttsBaseUrl.endsWith("/")) {
+      ttsBaseUrl = ttsBaseUrl.slice(0, -1);
+    }
+    this.tts = new TextToSpeechService({
+      ...params,
+      baseUrl: ttsBaseUrl
+    });
+  }
+}
+const ASSEMBLY_AI_SAMPLE_RATE = 16e3;
+const TERMINATION_TIMEOUT_MS = 1500;
+const TRANSCRIPT_TIMEOUT_MS = 1e4;
+class MainAssemblyAiSession {
+  constructor() {
+    __publicField(this, "transcriber", null);
+    __publicField(this, "isPaused", false);
+    __publicField(this, "closed", true);
+    __publicField(this, "errorListener", null);
+  }
+  onError(listener) {
+    this.errorListener = listener;
+    return () => {
+      if (this.errorListener === listener) {
+        this.errorListener = null;
+      }
+    };
+  }
+  emitError(message) {
+    var _a2;
+    log.warn("[live-stream] External STT error:", message);
+    (_a2 = this.errorListener) == null ? void 0 : _a2.call(this, message);
+  }
+  async forwardTranscript(turn) {
+    try {
+      const response = await fetch(`${STREAM_API_ORIGIN}/stream/transcript`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(turn),
+        signal: AbortSignal.timeout(TRANSCRIPT_TIMEOUT_MS)
+      });
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        log.warn(
+          `[live-stream] /stream/transcript returned HTTP ${response.status}${text ? `: ${text.slice(0, 200)}` : ""}`
+        );
+      }
+    } catch (error2) {
+      const message = error2 instanceof Error ? error2.message : String(error2);
+      log.warn("[live-stream] Could not forward external STT transcript:", message);
+    }
+  }
+  async start(apiKey) {
+    await this.abort();
+    const trimmedKey = apiKey.trim();
+    if (!trimmedKey) {
+      throw new Error("Enter an AssemblyAI API key before starting.");
+    }
+    console.log(trimmedKey);
+    const client = new AssemblyAI({ apiKey: trimmedKey });
+    const transcriber = client.streaming.transcriber({
+      sampleRate: ASSEMBLY_AI_SAMPLE_RATE,
+      formatTurns: true,
+      connectTimeout: 1e4
+    });
+    this.transcriber = transcriber;
+    this.isPaused = false;
+    this.closed = false;
+    transcriber.on("turn", (turn) => {
+      if (this.closed) {
+        return;
+      }
+      if (turn.end_of_turn === true && typeof turn.transcript === "string" && turn.transcript.trim().length > 0) {
+        void this.forwardTranscript(turn);
+      }
+    });
+    transcriber.on("error", (error2) => {
+      if (!this.closed) {
+        this.emitError(error2.message || "The AssemblyAI stream encountered an error.");
+      }
+    });
+    transcriber.on("close", () => {
+      if (!this.closed) {
+        this.emitError("The AssemblyAI connection closed unexpectedly.");
+      }
+    });
+    try {
+      await transcriber.connect();
+    } catch (error2) {
+      this.closed = true;
+      this.transcriber = null;
+      const message = error2 instanceof Error && error2.message ? error2.message : "Could not connect to AssemblyAI streaming.";
+      throw new Error(message);
+    }
+  }
+  sendAudio(pcmBuffer) {
+    if (this.closed || this.isPaused || !this.transcriber) {
+      return;
+    }
+    try {
+      const buffer = pcmBuffer instanceof Uint8Array ? pcmBuffer.buffer.slice(
+        pcmBuffer.byteOffset,
+        pcmBuffer.byteOffset + pcmBuffer.byteLength
+      ) : pcmBuffer;
+      this.transcriber.sendAudio(buffer);
+    } catch (error2) {
+      const message = error2 instanceof Error ? error2.message : String(error2);
+      log.warn("[live-stream] Failed sending PCM chunk to AssemblyAI:", message);
+    }
+  }
+  pause() {
+    var _a2;
+    this.isPaused = true;
+    try {
+      (_a2 = this.transcriber) == null ? void 0 : _a2.forceEndpoint();
+    } catch (error2) {
+      const message = error2 instanceof Error ? error2.message : String(error2);
+      log.warn("[live-stream] Failed calling forceEndpoint on AssemblyAI:", message);
+    }
+  }
+  resume() {
+    this.isPaused = false;
+  }
+  async finish() {
+    this.isPaused = true;
+    this.closed = true;
+    const transcriber = this.transcriber;
+    this.transcriber = null;
+    if (!transcriber) {
+      return;
+    }
+    try {
+      await transcriber.close(true, TERMINATION_TIMEOUT_MS);
+    } catch (error2) {
+      const message = error2 instanceof Error ? error2.message : String(error2);
+      log.warn("[live-stream] Failed closing AssemblyAI session cleanly:", message);
+    }
+  }
+  async abort() {
+    this.isPaused = true;
+    this.closed = true;
+    const transcriber = this.transcriber;
+    this.transcriber = null;
+    if (!transcriber) {
+      return;
+    }
+    try {
+      await transcriber.close(false);
+    } catch {
+    }
+  }
+}
 function resolveEngineRoot() {
   return path$n.join(app$1.getPath("desktop"), "LCAudioBundles", "bundle");
 }
@@ -40757,7 +45336,7 @@ function resolveEnginePaths(sttSource = "local") {
 }
 const STREAM_HOST = "127.0.0.1";
 const STREAM_PORT = 5026;
-const ENGINE_READY_TIMEOUT_MS = 3e4;
+const ENGINE_READY_TIMEOUT_MS = 3e5;
 const ACTIVATION_TIMEOUT_MS = 65e3;
 const HEALTH_POLL_INTERVAL_MS = 4e3;
 const RECENT_OUTPUT_LIMIT = 25;
@@ -41023,7 +45602,7 @@ class StreamEngineManager {
     } else {
       let existingHealth = null;
       try {
-        existingHealth = await this.probeHealth(1500, signal);
+        existingHealth = await this.probeHealth(5e3, signal);
       } catch (error2) {
         if (error2 instanceof StartupCancelled) {
           throw error2;
@@ -41243,7 +45822,7 @@ class StreamEngineManager {
         );
       }
       try {
-        const health = await this.probeHealth(1200, signal);
+        const health = await this.probeHealth(5e3, signal);
         if (health.status === "ready") {
           return health;
         }
@@ -41310,7 +45889,7 @@ class StreamEngineManager {
     }
     this.healthInFlight = true;
     try {
-      const health = await this.probeHealth(2500);
+      const health = await this.probeHealth(5e3);
       if (token !== this.operationToken || this.state.phase !== "ready") {
         return;
       }
@@ -41566,7 +46145,7 @@ async function saveStreamExport(kind, parent) {
   const destination = saveResult.filePath;
   const temporary = `${destination}.${process.pid}.${Date.now()}.part`;
   try {
-    const source = Readable.fromWeb(
+    const source = Readable$1.fromWeb(
       response.body
     );
     await pipeline(source, createWriteStream(temporary, { flags: "wx" }));
@@ -41582,12 +46161,114 @@ async function saveStreamExport(kind, parent) {
     );
   }
 }
+function extractErrorText(payload, status) {
+  if (typeof payload === "object" && payload !== null) {
+    if ("error" in payload && typeof payload.error === "string" && payload.error.trim()) {
+      return payload.error.trim();
+    }
+    if ("message" in payload && typeof payload.message === "string" && payload.message.trim()) {
+      return payload.message.trim();
+    }
+    if ("detail" in payload && typeof payload.detail === "string" && payload.detail.trim()) {
+      return payload.detail.trim();
+    }
+  }
+  return `The STT engine rejected the request (HTTP ${status}).`;
+}
+async function requestSttJson(path2, schema2, options = {}) {
+  const { method = "GET", body, timeoutMs = 15e3 } = options;
+  let response;
+  try {
+    response = await fetch(`${STT_API_ORIGIN}${path2}`, {
+      method,
+      headers: body !== void 0 ? { "Content-Type": "application/json" } : void 0,
+      body: body !== void 0 ? JSON.stringify(body) : void 0,
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+  } catch (error2) {
+    if (error2 instanceof DOMException && (error2.name === "TimeoutError" || error2.name === "AbortError")) {
+      return {
+        ok: false,
+        error: { code: "UNKNOWN", message: "The STT engine took too long to respond." }
+      };
+    }
+    return {
+      ok: false,
+      error: {
+        code: "UNKNOWN",
+        message: "Could not reach the local STT engine. Make sure it is running and try again."
+      }
+    };
+  }
+  let text;
+  try {
+    text = await response.text();
+  } catch {
+    return {
+      ok: false,
+      error: {
+        code: "UNKNOWN",
+        message: "The connection closed before the STT engine finished responding."
+      }
+    };
+  }
+  let payload = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      return {
+        ok: false,
+        error: {
+          code: "UNKNOWN",
+          message: response.ok ? "The STT engine returned an unreadable response." : `The STT engine returned an error (HTTP ${response.status}).`
+        }
+      };
+    }
+  }
+  if (!response.ok) {
+    return {
+      ok: false,
+      error: { code: "UNKNOWN", message: extractErrorText(payload, response.status) }
+    };
+  }
+  if (payload === null) {
+    return {
+      ok: false,
+      error: { code: "UNKNOWN", message: "The STT engine returned an empty response." }
+    };
+  }
+  const parsed = schema2.safeParse(payload);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: { code: "UNKNOWN", message: "The STT engine returned an unexpected response." }
+    };
+  }
+  return { ok: true, data: parsed.data };
+}
+function fetchLocalSttModels() {
+  return requestSttJson("/models", sttModelsResponseSchema);
+}
+function switchLocalSttModel(payload) {
+  return requestSttJson("/model", sttModelSwitchResponseSchema, {
+    method: "POST",
+    body: payload,
+    timeoutMs: 6e4
+  });
+}
+const sttModelSwitchPayloadSchema = object({
+  backend: string().min(1),
+  model: string().min(1),
+  decoding: string().optional()
+});
 function failure(code2, message) {
   return { ok: false, error: { code: code2, message } };
 }
 class LiveStreamService {
   constructor() {
     __publicField(this, "engine", new StreamEngineManager());
+    __publicField(this, "externalStt", new MainAssemblyAiSession());
     __publicField(this, "isIpcRegistered", false);
     __publicField(this, "isLifecycleRegistered", false);
   }
@@ -41630,8 +46311,32 @@ class LiveStreamService {
     });
     ipcMain$1.handle(LIVE_STREAM_CHANNELS.getAssemblyAiKey, () => {
       try {
-        const stored = storage.get("assemblyAiApiKey");
-        return { ok: true, data: typeof stored === "string" ? stored : "" };
+        const encrypted = storage.get("assemblyAiApiKeyEncrypted");
+        if (typeof encrypted === "string" && encrypted.length > 0) {
+          if (!safeStorage.isEncryptionAvailable()) {
+            log.warn("[live-stream] OS safeStorage encryption is unavailable.");
+            return failure("UNKNOWN", "Secure OS storage is unavailable on this system.");
+          }
+          try {
+            const decrypted = safeStorage.decryptString(Buffer.from(encrypted, "base64"));
+            return { ok: true, data: decrypted };
+          } catch (decryptError) {
+            const message = decryptError instanceof Error ? decryptError.message : "Unknown decryption error.";
+            log.warn("[live-stream] Could not decrypt saved AssemblyAI API key:", message);
+            return { ok: true, data: "" };
+          }
+        }
+        const legacyKey = storage.get("assemblyAiApiKey");
+        if (typeof legacyKey === "string" && legacyKey.trim().length > 0) {
+          const trimmed = legacyKey.trim();
+          if (safeStorage.isEncryptionAvailable()) {
+            const encoded = safeStorage.encryptString(trimmed).toString("base64");
+            storage.set("assemblyAiApiKeyEncrypted", encoded);
+            storage.set("assemblyAiApiKey", "");
+          }
+          return { ok: true, data: trimmed };
+        }
+        return { ok: true, data: "" };
       } catch (error2) {
         const message = error2 instanceof Error ? error2.message : "Unknown storage error.";
         log.error("[live-stream] Could not read AssemblyAI API key:", message);
@@ -41642,13 +46347,84 @@ class LiveStreamService {
       if (typeof rawKey !== "string") {
         return failure("INVALID_REQUEST", "Invalid API key value.");
       }
+      const trimmed = rawKey.trim();
       try {
-        storage.set("assemblyAiApiKey", rawKey.trim());
+        if (!trimmed) {
+          storage.set("assemblyAiApiKeyEncrypted", "");
+          storage.set("assemblyAiApiKey", "");
+          return { ok: true, data: null };
+        }
+        if (!safeStorage.isEncryptionAvailable()) {
+          return failure("UNKNOWN", "Secure OS storage is unavailable on this system.");
+        }
+        const encoded = safeStorage.encryptString(trimmed).toString("base64");
+        storage.set("assemblyAiApiKeyEncrypted", encoded);
+        storage.set("assemblyAiApiKey", "");
         return { ok: true, data: null };
       } catch (error2) {
         const message = error2 instanceof Error ? error2.message : "Unknown storage error.";
         log.error("[live-stream] Could not save AssemblyAI API key:", message);
         return failure("UNKNOWN", "Could not save the AssemblyAI API key.");
+      }
+    });
+    ipcMain$1.handle(LIVE_STREAM_CHANNELS.sttGetModels, () => fetchLocalSttModels());
+    ipcMain$1.handle(LIVE_STREAM_CHANNELS.sttSetModel, (event, rawPayload) => {
+      const parsed = sttModelSwitchPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        return failure("INVALID_REQUEST", "Invalid STT model switch payload.");
+      }
+      return switchLocalSttModel(parsed.data);
+    });
+    ipcMain$1.handle(LIVE_STREAM_CHANNELS.externalSttStart, async (event, rawKey) => {
+      if (rawKey !== void 0 && typeof rawKey !== "string") {
+        return failure("INVALID_REQUEST", "Invalid API key value.");
+      }
+      let apiKey = typeof rawKey === "string" ? rawKey.trim() : "";
+      if (!apiKey) {
+        const stored = this.readSavedAssemblyAiKey();
+        if (!stored.ok) {
+          return stored;
+        }
+        apiKey = stored.data;
+      }
+      if (!apiKey) {
+        return failure("INVALID_REQUEST", "Enter an AssemblyAI API key before starting.");
+      }
+      try {
+        await this.externalStt.start(apiKey);
+        return { ok: true, data: null };
+      } catch (error2) {
+        const message = error2 instanceof Error && error2.message ? error2.message : "Could not start AssemblyAI streaming.";
+        log.error("[live-stream] External STT start failed:", message);
+        return failure("UNKNOWN", message);
+      }
+    });
+    ipcMain$1.on(LIVE_STREAM_CHANNELS.externalSttAudio, (event, rawBuffer) => {
+      if (rawBuffer instanceof ArrayBuffer || rawBuffer instanceof Uint8Array) {
+        this.externalStt.sendAudio(rawBuffer);
+      }
+    });
+    ipcMain$1.handle(LIVE_STREAM_CHANNELS.externalSttPause, () => {
+      this.externalStt.pause();
+      return { ok: true, data: null };
+    });
+    ipcMain$1.handle(LIVE_STREAM_CHANNELS.externalSttResume, () => {
+      this.externalStt.resume();
+      return { ok: true, data: null };
+    });
+    ipcMain$1.handle(LIVE_STREAM_CHANNELS.externalSttFinish, async () => {
+      await this.externalStt.finish();
+      return { ok: true, data: null };
+    });
+    ipcMain$1.handle(LIVE_STREAM_CHANNELS.externalSttAbort, async () => {
+      await this.externalStt.abort();
+      return { ok: true, data: null };
+    });
+    this.externalStt.onError((message) => {
+      for (const window2 of BrowserWindow.getAllWindows()) {
+        if (!window2.isDestroyed()) {
+          window2.webContents.send(LIVE_STREAM_CHANNELS.externalSttError, message);
+        }
       }
     });
     this.engine.subscribe((state) => {
@@ -41668,6 +46444,7 @@ class LiveStreamService {
     let stoppingForQuit = false;
     app$1.on("before-quit", (event) => {
       if (allowQuit || !this.engine.hasActiveResources()) {
+        void this.externalStt.abort();
         return;
       }
       event.preventDefault();
@@ -41675,7 +46452,7 @@ class LiveStreamService {
         return;
       }
       stoppingForQuit = true;
-      void this.engine.stop().catch((error2) => {
+      void this.externalStt.abort().then(() => this.engine.stop()).catch((error2) => {
         const message = error2 instanceof Error ? error2.message : String(error2);
         log.error("[live-stream] Engine shutdown failed while quitting:", message);
       }).finally(() => {
@@ -41683,6 +46460,34 @@ class LiveStreamService {
         app$1.quit();
       });
     });
+  }
+  readSavedAssemblyAiKey() {
+    try {
+      const encrypted = storage.get("assemblyAiApiKeyEncrypted");
+      if (typeof encrypted === "string" && encrypted.length > 0) {
+        if (!safeStorage.isEncryptionAvailable()) {
+          log.warn("[live-stream] OS safeStorage encryption is unavailable.");
+          return failure("UNKNOWN", "Secure OS storage is unavailable on this system.");
+        }
+        try {
+          const decrypted = safeStorage.decryptString(Buffer.from(encrypted, "base64"));
+          return { ok: true, data: decrypted };
+        } catch (decryptError) {
+          const message = decryptError instanceof Error ? decryptError.message : "Unknown decryption error.";
+          log.warn("[live-stream] Could not decrypt saved AssemblyAI API key:", message);
+          return { ok: true, data: "" };
+        }
+      }
+      const legacyKey = storage.get("assemblyAiApiKey");
+      if (typeof legacyKey === "string" && legacyKey.trim().length > 0) {
+        return { ok: true, data: legacyKey.trim() };
+      }
+      return { ok: true, data: "" };
+    } catch (error2) {
+      const message = error2 instanceof Error ? error2.message : "Unknown storage error.";
+      log.error("[live-stream] Could not read AssemblyAI API key:", message);
+      return failure("UNKNOWN", "Could not read the saved AssemblyAI API key.");
+    }
   }
   getEngineState() {
     return this.engine.getState();

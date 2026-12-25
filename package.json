@@ -1,7 +1,7 @@
 {
   "name": "lcaudiobook",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "module",
   "author": "Evberin Emmanuel <emmathedeveloper@gmail.com>",
   "description": "Audio Power House for LumenCore",
@@ -22,6 +22,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/router-plugin": "^1.170.1",
+    "assemblyai": "^4.45.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "electron-icon-builder": "^2.0.1",

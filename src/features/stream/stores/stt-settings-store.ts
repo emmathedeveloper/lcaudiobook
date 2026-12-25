@@ -1,9 +1,5 @@
 import { create } from "zustand";
 import type { SttModel, SttModelsResponse, SttSource } from "@shared/live-stream";
-import {
-  getSttModels,
-  setSttModel as requestSttModel,
-} from "@src/features/stream/lib/api";
 
 function messageFromError(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -64,14 +60,27 @@ export const useSttSettingsStore = create<SttSettingsStoreState>()((set, get) =>
   };
 
   const loadSettings = async (options?: { preserveError?: boolean }): Promise<void> => {
+    const bridge = window.lcaudio?.stream;
+    if (!bridge) {
+      if (!options?.preserveError) {
+        set({ error: "The live-stream bridge is unavailable. Restart the application." });
+      }
+      return;
+    }
     const requestId = ++loadRequest;
     set({ isLoading: true, ...(options?.preserveError ? {} : { error: null }) });
     try {
-      const response = await getSttModels();
+      const result = await bridge.getSttModels();
       if (requestId !== loadRequest) {
         return;
       }
-      applyModelsResponse(response);
+      if (!result.ok) {
+        if (!options?.preserveError) {
+          set({ error: result.error.message });
+        }
+        return;
+      }
+      applyModelsResponse(result.data);
     } catch (loadError) {
       if (requestId !== loadRequest) {
         return;
@@ -176,19 +185,30 @@ export const useSttSettingsStore = create<SttSettingsStoreState>()((set, get) =>
       ) {
         return;
       }
+      const bridge = window.lcaudio?.stream;
+      if (!bridge) {
+        set({ error: "The live-stream bridge is unavailable. Restart the application." });
+        return;
+      }
       const selected = current.models.find((candidate) => candidate.id === nextModelId);
       const targetBackend = selected?.backend ?? current.backend ?? "sherpa_onnx";
 
       updating = true;
       set({ isUpdating: true, error: null });
       try {
-        await requestSttModel({
+        const switchResult = await bridge.setSttModel({
           backend: targetBackend,
           model: nextModelId,
           ...(current.decoding ? { decoding: current.decoding } : {}),
         });
-        const response = await getSttModels();
-        applyModelsResponse(response);
+        if (!switchResult.ok) {
+          throw new Error(switchResult.error.message);
+        }
+        const modelsResult = await bridge.getSttModels();
+        if (!modelsResult.ok) {
+          throw new Error(modelsResult.error.message);
+        }
+        applyModelsResponse(modelsResult.data);
       } catch (switchError) {
         console.error("[live-stream] Could not switch STT model:", switchError);
         set({ error: messageFromError(switchError, "Could not switch the speech-to-text model.") });

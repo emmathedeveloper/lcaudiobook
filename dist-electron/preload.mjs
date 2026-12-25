@@ -8,7 +8,16 @@ const LIVE_STREAM_CHANNELS = {
   openOutput: "stream:open-output",
   saveExport: "stream:save-export",
   getAssemblyAiKey: "stream:get-assemblyai-key",
-  setAssemblyAiKey: "stream:set-assemblyai-key"
+  setAssemblyAiKey: "stream:set-assemblyai-key",
+  sttGetModels: "stream:stt-get-models",
+  sttSetModel: "stream:stt-set-model",
+  externalSttStart: "stream:external-stt-start",
+  externalSttAudio: "stream:external-stt-audio",
+  externalSttPause: "stream:external-stt-pause",
+  externalSttResume: "stream:external-stt-resume",
+  externalSttFinish: "stream:external-stt-finish",
+  externalSttAbort: "stream:external-stt-abort",
+  externalSttError: "stream:external-stt-error"
 };
 const liveStreamBridge = {
   getEngineState: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.engineState),
@@ -18,6 +27,25 @@ const liveStreamBridge = {
   saveExport: (kind) => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.saveExport, kind),
   getAssemblyAiKey: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.getAssemblyAiKey),
   setAssemblyAiKey: (apiKey) => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.setAssemblyAiKey, apiKey),
+  getSttModels: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.sttGetModels),
+  setSttModel: (payload) => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.sttSetModel, payload),
+  startExternalStt: (apiKey) => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.externalSttStart, apiKey),
+  sendExternalSttAudio: (pcmBuffer) => {
+    electron.ipcRenderer.send(LIVE_STREAM_CHANNELS.externalSttAudio, pcmBuffer);
+  },
+  pauseExternalStt: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.externalSttPause),
+  resumeExternalStt: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.externalSttResume),
+  finishExternalStt: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.externalSttFinish),
+  abortExternalStt: () => electron.ipcRenderer.invoke(LIVE_STREAM_CHANNELS.externalSttAbort),
+  onExternalSttError: (listener) => {
+    const wrapped = (event, message) => {
+      listener(message);
+    };
+    electron.ipcRenderer.on(LIVE_STREAM_CHANNELS.externalSttError, wrapped);
+    return () => {
+      electron.ipcRenderer.removeListener(LIVE_STREAM_CHANNELS.externalSttError, wrapped);
+    };
+  },
   onEngineStateChanged: (listener) => {
     const wrapped = (event, state) => {
       listener(state);

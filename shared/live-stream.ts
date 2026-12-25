@@ -290,6 +290,12 @@ export type SavedExport = {
   savedPath: string;
 };
 
+export type SttModelSwitchPayload = {
+  backend: string;
+  model: string;
+  decoding?: string;
+};
+
 export type LiveStreamBridge = {
   getEngineState: () => Promise<LiveStreamResult<StreamEngineState>>;
   startEngine: (sttSource?: SttSource) => Promise<LiveStreamResult<StreamEngineState>>;
@@ -298,6 +304,17 @@ export type LiveStreamBridge = {
   saveExport: (kind: StreamExportKind) => Promise<LiveStreamResult<SavedExport | null>>;
   getAssemblyAiKey: () => Promise<LiveStreamResult<string>>;
   setAssemblyAiKey: (apiKey: string) => Promise<LiveStreamResult<null>>;
+  getSttModels: () => Promise<LiveStreamResult<SttModelsResponse>>;
+  setSttModel: (
+    payload: SttModelSwitchPayload,
+  ) => Promise<LiveStreamResult<SttModelSwitchResponse>>;
+  startExternalStt: (apiKey?: string) => Promise<LiveStreamResult<null>>;
+  sendExternalSttAudio: (pcmBuffer: ArrayBuffer) => void;
+  pauseExternalStt: () => Promise<LiveStreamResult<null>>;
+  resumeExternalStt: () => Promise<LiveStreamResult<null>>;
+  finishExternalStt: () => Promise<LiveStreamResult<null>>;
+  abortExternalStt: () => Promise<LiveStreamResult<null>>;
+  onExternalSttError: (listener: (message: string) => void) => () => void;
   onEngineStateChanged: (listener: (state: StreamEngineState) => void) => () => void;
 };
 

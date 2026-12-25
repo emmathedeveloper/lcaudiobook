@@ -6,6 +6,9 @@ import type {
   SavedExport,
   StreamEngineState,
   StreamExportKind,
+  SttModelsResponse,
+  SttModelSwitchPayload,
+  SttModelSwitchResponse,
   SttSource,
 } from '@shared/live-stream'
 
@@ -36,6 +39,47 @@ const liveStreamBridge: LiveStreamBridge = {
     ipcRenderer.invoke(LIVE_STREAM_CHANNELS.setAssemblyAiKey, apiKey) as Promise<
       LiveStreamResult<null>
     >,
+  getSttModels: () =>
+    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.sttGetModels) as Promise<
+      LiveStreamResult<SttModelsResponse>
+    >,
+  setSttModel: (payload: SttModelSwitchPayload) =>
+    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.sttSetModel, payload) as Promise<
+      LiveStreamResult<SttModelSwitchResponse>
+    >,
+  startExternalStt: (apiKey?: string) =>
+    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.externalSttStart, apiKey) as Promise<
+      LiveStreamResult<null>
+    >,
+  sendExternalSttAudio: (pcmBuffer: ArrayBuffer) => {
+    ipcRenderer.send(LIVE_STREAM_CHANNELS.externalSttAudio, pcmBuffer)
+  },
+  pauseExternalStt: () =>
+    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.externalSttPause) as Promise<
+      LiveStreamResult<null>
+    >,
+  resumeExternalStt: () =>
+    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.externalSttResume) as Promise<
+      LiveStreamResult<null>
+    >,
+  finishExternalStt: () =>
+    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.externalSttFinish) as Promise<
+      LiveStreamResult<null>
+    >,
+  abortExternalStt: () =>
+    ipcRenderer.invoke(LIVE_STREAM_CHANNELS.externalSttAbort) as Promise<
+      LiveStreamResult<null>
+    >,
+  onExternalSttError: (listener: (message: string) => void) => {
+    const wrapped = (event: Electron.IpcRendererEvent, message: string) => {
+      void event
+      listener(message)
+    }
+    ipcRenderer.on(LIVE_STREAM_CHANNELS.externalSttError, wrapped)
+    return () => {
+      ipcRenderer.removeListener(LIVE_STREAM_CHANNELS.externalSttError, wrapped)
+    }
+  },
   onEngineStateChanged: (listener: (state: StreamEngineState) => void) => {
     const wrapped = (event: Electron.IpcRendererEvent, state: StreamEngineState) => {
       void event

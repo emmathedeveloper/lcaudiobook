@@ -7,4 +7,13 @@ export const LIVE_STREAM_CHANNELS = {
   saveExport: "stream:save-export",
   getAssemblyAiKey: "stream:get-assemblyai-key",
   setAssemblyAiKey: "stream:set-assemblyai-key",
+  sttGetModels: "stream:stt-get-models",
+  sttSetModel: "stream:stt-set-model",
+  externalSttStart: "stream:external-stt-start",
+  externalSttAudio: "stream:external-stt-audio",
+  externalSttPause: "stream:external-stt-pause",
+  externalSttResume: "stream:external-stt-resume",
+  externalSttFinish: "stream:external-stt-finish",
+  externalSttAbort: "stream:external-stt-abort",
+  externalSttError: "stream:external-stt-error",
 } as const;

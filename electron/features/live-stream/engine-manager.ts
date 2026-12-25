@@ -14,7 +14,7 @@ import { resolveEnginePaths } from "./paths";
 
 const STREAM_HOST = "127.0.0.1";
 const STREAM_PORT = 5026;
-const ENGINE_READY_TIMEOUT_MS = 30_000;
+const ENGINE_READY_TIMEOUT_MS = 300_000;
 const ACTIVATION_TIMEOUT_MS = 65_000;
 const HEALTH_POLL_INTERVAL_MS = 4_000;
 const RECENT_OUTPUT_LIMIT = 25;
@@ -348,7 +348,7 @@ export class StreamEngineManager {
     } else {
       let existingHealth: StreamHealth | null = null;
       try {
-        existingHealth = await this.probeHealth(1_500, signal);
+        existingHealth = await this.probeHealth(5_000, signal);
       } catch (error) {
         if (error instanceof StartupCancelled) {
           throw error;
@@ -596,7 +596,7 @@ export class StreamEngineManager {
         );
       }
       try {
-        const health = await this.probeHealth(1_200, signal);
+        const health = await this.probeHealth(5_000, signal);
         if (health.status === "ready") {
           return health;
         }
@@ -669,7 +669,7 @@ export class StreamEngineManager {
     }
     this.healthInFlight = true;
     try {
-      const health = await this.probeHealth(2_500);
+      const health = await this.probeHealth(5_000);
       if (token !== this.operationToken || this.state.phase !== "ready") {
         return;
       }
