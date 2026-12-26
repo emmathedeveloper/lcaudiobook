@@ -7,7 +7,7 @@ interface StorageDataType {
 }
 
 const storage = new Store<StorageDataType>({
-    name: 'grader-storage',
+    name: 'lcaudiobook-storage',
     defaults: {
       assemblyAiApiKey: '',
       assemblyAiApiKeyEncrypted: '',
